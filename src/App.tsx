@@ -31,10 +31,10 @@ export function App() {
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [localSamples, setLocalSamples] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [previousCode, setPreviousCode] = useState<string | null>(null);
   const [currentCode, setCurrentCode] = useState('// Waiting for a .strudel track...\n');
+  const [dirty, setDirty] = useState(false);
 
-  const prevCodeRef = useRef<string | null>(null);
+  const draftRef = useRef(currentCode);
   const revRef = useRef(0);
 
   useEffect(() => {
@@ -48,6 +48,21 @@ export function App() {
       setAudioState(boot.audioState);
       setLocalSamples(boot.localSamples);
       setStatus('ready');
+
+      const initialFile = new URLSearchParams(window.location.search).get('file');
+      if (initialFile) {
+        try {
+          const res = await fetch(`/file?path=${encodeURIComponent(initialFile)}`);
+          if (res.ok) {
+            const data = (await res.json()) as { file: string; code: string };
+            setActiveFile(data.file);
+            setCurrentCode(data.code);
+            draftRef.current = data.code;
+            setDirty(false);
+          }
+        } catch {}
+      }
+
       await sendAck({
         id: 'hello',
         ok: true,
@@ -68,13 +83,16 @@ export function App() {
         try {
           const result = await playPatch(code);
           revRef.current += 1;
-          setPreviousCode(prevCodeRef.current);
           setCurrentCode(code);
-          prevCodeRef.current = code;
+          draftRef.current = code;
+          setDirty(false);
 
           setRevision(revRef.current);
           setUpdatedAt(new Date().toLocaleTimeString());
           setActiveFile(file || '(inline)');
+          if (file) {
+            window.history.replaceState(null, '', `/?file=${encodeURIComponent(file)}`);
+          }
           setAudioState(result.audioState);
           setLocalSamples(result.localSamples);
           setStatus('playing');
@@ -134,6 +152,44 @@ export function App() {
     await sendAck({ id: 'hello', ok: true, audioState: state, playing: status === 'playing' });
   }
 
+  async function handleEvaluate(code: string) {
+    setError(null);
+    try {
+      const result = await playPatch(code);
+      revRef.current += 1;
+      setCurrentCode(code);
+      draftRef.current = code;
+      setDirty(false);
+      setRevision(revRef.current);
+      setUpdatedAt(new Date().toLocaleTimeString());
+      setAudioState(result.audioState);
+      setLocalSamples(result.localSamples);
+      setStatus('playing');
+
+      if (activeFile && activeFile !== '(inline)') {
+        await fetch('/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ file: activeFile, code }),
+        });
+      }
+
+      await sendAck({
+        id: 'ui-play',
+        ok: true,
+        audioState: result.audioState,
+        playing: true,
+        activeFile,
+        revision: revRef.current,
+        localSamples: result.localSamples,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.stack || err.message : String(err);
+      setError(message);
+      setStatus('error');
+    }
+  }
+
   async function handleStop() {
     const state = stopPlayback();
     setAudioState(state);
@@ -178,6 +234,17 @@ export function App() {
               Unlock Audio
             </button>
           )}
+          <button
+            onClick={() => handleEvaluate(draftRef.current)}
+            className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-medium ${
+              dirty
+                ? 'bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/35'
+                : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+            }`}
+          >
+            <Play className="h-3 w-3" />
+            {dirty ? 'Apply & Save (⌘↵)' : 'Play (⌘↵)'}
+          </button>
           {status === 'playing' && (
             <button
               onClick={handleStop}
@@ -218,7 +285,14 @@ export function App() {
         )}
 
         <div className="flex-1">
-          <LiveDiffEditor original={previousCode} current={currentCode} />
+          <LiveDiffEditor
+            current={currentCode}
+            onChange={(val) => {
+              draftRef.current = val;
+              setDirty(val !== currentCode);
+            }}
+            onEvaluate={handleEvaluate}
+          />
         </div>
       </main>
     </div>

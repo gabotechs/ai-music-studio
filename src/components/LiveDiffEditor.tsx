@@ -1,56 +1,62 @@
 /**
- * Read-only CodeMirror 6 view with JavaScript syntax highlighting and
- * `@codemirror/merge` unified diff highlighting for live LLM edits.
+ * Editable CodeMirror 6 view with JavaScript syntax highlighting
+ * and `Cmd/Ctrl+Enter` to evaluate & save live.
  */
 import { useEffect, useRef } from 'react';
 import { EditorState } from '@codemirror/state';
-import { EditorView, lineNumbers } from '@codemirror/view';
+import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { javascript } from '@codemirror/lang-javascript';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { unifiedMergeView } from '@codemirror/merge';
 
 interface LiveDiffEditorProps {
-  original: string | null;
   current: string;
+  onChange: (value: string) => void;
+  onEvaluate: (value: string) => void;
 }
 
-export function LiveDiffEditor({ original, current }: LiveDiffEditorProps) {
+export function LiveDiffEditor({ current, onChange, onEvaluate }: LiveDiffEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const onChangeRef = useRef(onChange);
+  const onEvaluateRef = useRef(onEvaluate);
+  onChangeRef.current = onChange;
+  onEvaluateRef.current = onEvaluate;
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    const extensions = [
-      lineNumbers(),
-      javascript(),
-      oneDark,
-      EditorState.readOnly.of(true),
-      EditorView.editable.of(false),
-      EditorView.theme({
-        '&': { height: '100%', fontSize: '13px' },
-        '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
-      }),
-    ];
-
-    if (original !== null && original !== current) {
-      extensions.push(
-        unifiedMergeView({
-          original,
-          highlightChanges: true,
-          gutter: true,
-          mergeControls: false,
-        }),
-      );
-    }
-
     const view = new EditorView({
-      state: EditorState.create({ doc: current, extensions }),
+      state: EditorState.create({
+        doc: current,
+        extensions: [
+          lineNumbers(),
+          javascript(),
+          oneDark,
+          keymap.of([
+            {
+              key: 'Mod-Enter',
+              run: (v) => {
+                onEvaluateRef.current(v.state.doc.toString());
+                return true;
+              },
+            },
+          ]),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) {
+              onChangeRef.current(update.state.doc.toString());
+            }
+          }),
+          EditorView.theme({
+            '&': { height: '100%', fontSize: '13px' },
+            '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+          }),
+        ],
+      }),
       parent: container,
     });
 
     return () => view.destroy();
-  }, [original, current]);
+  }, [current]);
 
   return (
     <div
