@@ -37,8 +37,6 @@ export interface EngineAck {
   playing?: boolean;
   /** Active `.strudel` file path, if any. */
   activeFile?: string | null;
-  /** Browser-side revision counter incremented on each evaluation. */
-  revision?: number;
   /** Sound names currently loaded from `samples/`. */
   localSamples?: string[];
   /** Error message when `ok` is `false`. */
@@ -57,8 +55,6 @@ export interface StudioStatus {
   audioState: string;
   /** Active `.strudel` file path, if any. */
   activeFile: string | null;
-  /** Latest evaluated revision number. */
-  revision: number;
   /** Sound names currently loaded from `samples/`. */
   localSamples: string[];
   /** Last evaluation or runtime error, or `null` if healthy. */

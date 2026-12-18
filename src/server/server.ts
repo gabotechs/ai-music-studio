@@ -113,7 +113,6 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
     playing: false,
     audioState: 'uninitialized',
     activeFile: null as string | null,
-    revision: 0,
     localSamples: [] as string[],
     error: null as string | null,
   };
@@ -256,7 +255,6 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
     if (ack.audioState) state.audioState = ack.audioState;
     if (typeof ack.playing === 'boolean') state.playing = ack.playing;
     if (ack.activeFile !== undefined) state.activeFile = ack.activeFile;
-    if (typeof ack.revision === 'number') state.revision = ack.revision;
     if (ack.localSamples) state.localSamples = ack.localSamples;
     state.error = ack.ok ? null : (ack.error || 'Unknown error');
 

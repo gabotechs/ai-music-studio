@@ -35,8 +35,6 @@ export function App() {
   const [status, setStatus] = useState<'initializing' | 'ready' | 'playing' | 'stopped' | 'error'>('initializing');
   const [audioState, setAudioState] = useState('uninitialized');
   const [activeFile, setActiveFile] = useState<string | null>(null);
-  const [revision, setRevision] = useState(0);
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [localSamples, setLocalSamples] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -44,7 +42,6 @@ export function App() {
   const editorRef = useRef<TrackEditorHandle | null>(null);
   const savedCodeRef = useRef('');
   const activeFileRef = useRef<string | null>(null);
-  const revRef = useRef(0);
 
   useEffect(() => {
     let events: EventSource | null = null;
@@ -92,13 +89,10 @@ export function App() {
           const fileChanged = activeFileRef.current !== nextFile;
           activeFileRef.current = nextFile;
 
-          revRef.current += 1;
           savedCodeRef.current = code;
           editorRef.current?.setValue(code, { clearHistory: fileChanged });
           setDirty(false);
 
-          setRevision(revRef.current);
-          setUpdatedAt(new Date().toLocaleTimeString());
           setActiveFile(nextFile);
           if (file) {
             window.history.replaceState(null, '', `/?file=${encodeURIComponent(file)}`);
@@ -113,7 +107,6 @@ export function App() {
             audioState: result.audioState,
             playing: true,
             activeFile: file || null,
-            revision: revRef.current,
             localSamples: result.localSamples,
           });
         } catch (err) {
@@ -166,11 +159,8 @@ export function App() {
     setError(null);
     try {
       const result = await playPatch(code);
-      revRef.current += 1;
       savedCodeRef.current = code;
       setDirty(false);
-      setRevision(revRef.current);
-      setUpdatedAt(new Date().toLocaleTimeString());
       setAudioState(result.audioState);
       setLocalSamples(result.localSamples);
       setStatus('playing');
@@ -190,7 +180,6 @@ export function App() {
         audioState: result.audioState,
         playing: true,
         activeFile,
-        revision: revRef.current,
         localSamples: result.localSamples,
       });
     } catch (err) {
@@ -283,16 +272,9 @@ export function App() {
 
       <main className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
-          <div className="flex items-center gap-3">
-            <span>
-              Track: <strong className="font-mono text-zinc-200">{activeFile ?? 'none'}</strong>
-            </span>
-            {revision > 0 && (
-              <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-zinc-300">
-                rev #{revision} · {updatedAt}
-              </span>
-            )}
-          </div>
+          <span>
+            Track: <strong className="font-mono text-zinc-200">{activeFile ?? 'none'}</strong>
+          </span>
           <div>
             Local samples:{' '}
             <span className="font-mono text-sky-400">
