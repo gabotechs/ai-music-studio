@@ -13,6 +13,19 @@ import { Hono } from 'hono';
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
+import type {
+  EngineAck,
+  ErrorResponse,
+  FileResponse,
+  PlayCommand,
+  PlayRequest,
+  SampleMap,
+  SaveRequest,
+  SaveResponse,
+  StopCommand,
+  StudioEventName,
+  StudioStatus,
+} from '../shared/protocol.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -28,19 +41,8 @@ const AUDIO_MIME: Record<string, string> = {
   '.webm': 'audio/webm',
 };
 
-export interface EngineAck {
-  id: string;
-  ok: boolean;
-  audioState?: string;
-  playing?: boolean;
-  activeFile?: string | null;
-  revision?: number;
-  localSamples?: string[];
-  error?: string;
-}
-
-async function buildSampleMap(baseUrl: string) {
-  const map: Record<string, string | string[]> = { _base: `${baseUrl}/samples/` };
+async function buildSampleMap(baseUrl: string): Promise<SampleMap> {
+  const map: SampleMap = { _base: `${baseUrl}/samples/` };
   let entries;
   try {
     entries = await fs.readdir(samplesDir, { withFileTypes: true });
@@ -86,7 +88,21 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
     error: null as string | null,
   };
 
-  function sendCommand(event: string, payload: Record<string, unknown>, timeoutMs = 10000): Promise<EngineAck> {
+  function sendCommand(
+    event: Extract<StudioEventName, 'play'>,
+    payload: Omit<PlayCommand, 'id'>,
+    timeoutMs?: number,
+  ): Promise<EngineAck>;
+  function sendCommand(
+    event: Extract<StudioEventName, 'stop'>,
+    payload: Omit<StopCommand, 'id'>,
+    timeoutMs?: number,
+  ): Promise<EngineAck>;
+  function sendCommand(
+    event: StudioEventName,
+    payload: Record<string, unknown>,
+    timeoutMs = 10000,
+  ): Promise<EngineAck> {
     if (clients.size === 0) {
       return Promise.reject(new Error('No browser engine connected. Run studio:start first.'));
     }
@@ -163,22 +179,25 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
     return c.json({ ok: true });
   });
 
-  app.get('/status', (c) => c.json({ ...state, clients: clients.size }));
+  app.get('/status', (c) => {
+    const status: StudioStatus = { ...state, clients: clients.size };
+    return c.json(status);
+  });
 
   app.post('/play', async (c) => {
-    const body = await c.req.json<{ code?: string; file?: string }>();
+    const body = await c.req.json<PlayRequest>();
     let code = body.code;
     if (!code && body.file) {
       code = await fs.readFile(path.resolve(body.file), 'utf8');
     }
     if (!code) {
-      return c.json({ ok: false, error: 'Missing "code" or "file"' }, 400);
+      return c.json<ErrorResponse>({ ok: false, error: 'Missing "code" or "file"' }, 400);
     }
     try {
       const ack = await sendCommand('play', { code, file: body.file || null });
       return c.json(ack, ack.ok ? 200 : 422);
     } catch (err) {
-      return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
+      return c.json<ErrorResponse>({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
     }
   });
 
@@ -187,38 +206,38 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
       const ack = await sendCommand('stop', {}, 5000);
       return c.json(ack, ack.ok ? 200 : 500);
     } catch (err) {
-      return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
+      return c.json<ErrorResponse>({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
     }
   });
 
   app.get('/file', async (c) => {
     const reqPath = c.req.query('path');
     if (!reqPath) {
-      return c.json({ ok: false, error: 'Missing "path" query parameter' }, 400);
+      return c.json<ErrorResponse>({ ok: false, error: 'Missing "path" query parameter' }, 400);
     }
     const target = path.resolve(rootDir, reqPath);
     if (!target.startsWith(rootDir + path.sep)) {
-      return c.json({ ok: false, error: 'Refusing to read outside the studio workspace' }, 403);
+      return c.json<ErrorResponse>({ ok: false, error: 'Refusing to read outside the studio workspace' }, 403);
     }
     try {
       const code = await fs.readFile(target, 'utf8');
-      return c.json({ ok: true, file: target, code });
+      return c.json<FileResponse>({ ok: true, file: target, code });
     } catch {
-      return c.json({ ok: false, error: 'File not found' }, 404);
+      return c.json<ErrorResponse>({ ok: false, error: 'File not found' }, 404);
     }
   });
 
   app.post('/save', async (c) => {
-    const body = await c.req.json<{ file?: string; code?: string }>();
+    const body = await c.req.json<SaveRequest>();
     if (!body.file || typeof body.code !== 'string') {
-      return c.json({ ok: false, error: 'Missing "file" or "code"' }, 400);
+      return c.json<ErrorResponse>({ ok: false, error: 'Missing "file" or "code"' }, 400);
     }
     const target = path.resolve(body.file);
     if (!target.startsWith(rootDir + path.sep)) {
-      return c.json({ ok: false, error: 'Refusing to write outside the studio workspace' }, 403);
+      return c.json<ErrorResponse>({ ok: false, error: 'Refusing to write outside the studio workspace' }, 403);
     }
     await fs.writeFile(target, body.code, 'utf8');
-    return c.json({ ok: true, file: target });
+    return c.json<SaveResponse>({ ok: true, file: target });
   });
 
   // Serve built React app from dist/

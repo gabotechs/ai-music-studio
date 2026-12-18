@@ -11,6 +11,7 @@ import {
   getAudioContext,
   samples,
 } from '@strudel/web';
+import type { SampleMap } from '../../shared/protocol';
 
 let audioContext: AudioContext | null = null;
 let audioInitialized = false;
@@ -46,7 +47,7 @@ export async function refreshLocalSamples(): Promise<string[]> {
   try {
     const res = await fetch('/samples/strudel.json', { cache: 'no-store' });
     if (!res.ok) return [];
-    const map = (await res.json()) as Record<string, string | string[]>;
+    const map = (await res.json()) as SampleMap;
     const names = Object.keys(map).filter((k) => k !== '_base');
     if (names.length > 0) {
       await samples(map);

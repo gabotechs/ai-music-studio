@@ -14,8 +14,15 @@ import {
   playPatch,
   stopPlayback,
 } from './lib/strudel';
+import type {
+  EngineAck,
+  FileResponse,
+  PlayCommand,
+  SaveRequest,
+  StopCommand,
+} from '../shared/protocol';
 
-async function sendAck(payload: Record<string, unknown>) {
+async function sendAck(payload: EngineAck) {
   await fetch('/ack', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -55,7 +62,7 @@ export function App() {
         try {
           const res = await fetch(`/file?path=${encodeURIComponent(initialFile)}`);
           if (res.ok) {
-            const data = (await res.json()) as { file: string; code: string };
+            const data = (await res.json()) as FileResponse;
             setActiveFile(data.file);
             setCurrentCode(data.code);
             draftRef.current = data.code;
@@ -75,11 +82,7 @@ export function App() {
       events = new EventSource('/events');
 
       events.addEventListener('play', async (ev) => {
-        const { id, code, file } = JSON.parse(ev.data) as {
-          id: string;
-          code: string;
-          file?: string | null;
-        };
+        const { id, code, file } = JSON.parse(ev.data) as PlayCommand;
         setError(null);
         try {
           const result = await playPatch(code);
@@ -122,7 +125,7 @@ export function App() {
       });
 
       events.addEventListener('stop', async (ev) => {
-        const { id } = JSON.parse(ev.data) as { id: string };
+        const { id } = JSON.parse(ev.data) as StopCommand;
         try {
           const state = stopPlayback();
           setAudioState(state);
@@ -168,10 +171,11 @@ export function App() {
       setStatus('playing');
 
       if (activeFile && activeFile !== '(inline)') {
+        const body: SaveRequest = { file: activeFile, code };
         await fetch('/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ file: activeFile, code }),
+          body: JSON.stringify(body),
         });
       }
 

@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createStudioServer } from './index.ts';
+import type { PlayRequest, StudioStatus } from '../shared/protocol.ts';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.STRUDEL_PORT || 4322);
@@ -41,7 +42,7 @@ async function waitForConnection(timeoutMs = 15000) {
   while (Date.now() < deadline) {
     try {
       const res = await fetch(`${BASE_URL}/status`);
-      const data = (await res.json()) as { connected: boolean; audioState: string };
+      const data = (await res.json()) as StudioStatus;
       if (data.connected && data.audioState !== 'uninitialized') {
         return data;
       }
@@ -94,10 +95,11 @@ async function cmdPlay(args: string[]) {
   }
   const absPath = path.resolve(file);
   const code = await fs.readFile(absPath, 'utf8');
+  const body: PlayRequest = { code, file: absPath };
   const res = await fetch(`${BASE_URL}/play`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code, file: absPath }),
+    body: JSON.stringify(body),
   });
   const data = await res.json();
   console.log(JSON.stringify(data, null, 2));
