@@ -30,11 +30,11 @@ An AI-driven music studio powered by [Strudel](https://strudel.cc/). AI agents w
            v                     v                            |
 +--------------------+   +------------------------------------+-----------+
 |  Local Workspace   |   |  Chrome App Window (Autoplay Enabled)          |
-|  - tracks/*.strudel|   |                                                |
-|  - samples/*       |   |  - React UI (src/client/App.tsx)               |
-+--------------------+   |    * Syncs active file to URL (?file=...)      |
-                         |    * Transport, audio state & sample list      |
-                         |  - TrackEditor (src/client/components/)        |
+|  - projects/<name>/|   |                                                |
+|    * track.strudel |   |  - React UI (src/client/App.tsx)               |
+|    * samples/*     |   |    * Syncs active file to URL (?file=...)      |
+|  - samples/*       |   |    * Transport, audio state & sample list      |
++--------------------+   |  - TrackEditor (src/client/components/)        |
                          |    * CodeMirror 6 editor, Cmd+Enter to apply   |
                          |  - Strudel Engine (src/client/lib/strudel.ts)  |
                          |    * @strudel/web + explicit Web AudioContext  |
@@ -75,11 +75,14 @@ npm install
 # Build the React UI, start the Hono loopback server, and open the Studio Monitor
 npm run studio:start
 
-# Play a .strudel track (in another terminal)
-npm run studio:play -- tracks/four-on-the-floor.strudel
+# Scaffold a new song project under projects/<name>/
+npm run studio:new -- my-groove
 
-# Watch a .strudel track and auto-reload on save
-npm run studio:watch -- tracks/four-on-the-floor.strudel
+# Play a project (or any .strudel file) in another terminal
+npm run studio:play -- projects/four-on-the-floor
+
+# Watch a project and auto-reload on save
+npm run studio:watch -- projects/four-on-the-floor
 
 # Check engine & Web Audio status
 npm run studio:status
@@ -88,19 +91,46 @@ npm run studio:status
 npm run studio:stop
 ```
 
-## Local Samples
+## Workspace & Project Structure
 
-Drop any `.wav`, `.mp3`, `.ogg`, `.flac`, `.m4a`, or `.webm` file into `samples/` (or `samples/<kit>/` for multi-sample banks). The server dynamically generates `http://127.0.0.1:4322/samples/strudel.json` and the browser engine reloads it before every `play`, so newly generated samples can be used immediately in a track:
+AI Music Studio uses a **hybrid per-song + shared** layout so every song is self-contained while reusable kits and one-shots stay shared across projects:
+
+```
+ai-music-studio/
+├── projects/                       # Self-contained song projects
+│   └── <project-name>/
+│       ├── track.strudel           # Main Strudel arrangement (default entry point)
+│       ├── samples/                # Project-local audio samples (override shared samples)
+│       └── notes.md                # BPM, key, arrangement & mix notes
+├── samples/                        # Shared global sample library (available to all projects)
+│   ├── ping.wav                    # Single sound -> s("ping")
+│   └── mykit/                      # Multi-sample bank -> s("mykit:0 mykit:1")
+│       ├── 01-kick.wav
+│       └── 02-snare.wav
+├── skills/                         # AI agent skills (setup, composition, arrangement, ...)
+└── src/                            # Studio runtime source code
+    ├── client/                     # React + Tailwind + CodeMirror 6 + @strudel/web UI
+    ├── server/                     # Hono loopback server (server.ts) & CLI (cli.ts)
+    └── shared/                     # Shared TypeScript protocol types (protocol.ts)
+```
+
+### Local Sample Resolution
+
+Drop any `.wav`, `.mp3`, `.ogg`, `.flac`, `.m4a`, or `.webm` file into either:
+- **`samples/`** (shared across all projects), or
+- **`projects/<name>/samples/`** (scoped to that project; overrides any shared sample with the same name).
+
+The server dynamically generates `http://127.0.0.1:4322/samples/strudel.json` and the browser engine reloads it before every `play`, so newly generated samples can be used immediately in a track:
 
 ```js
-// Plays samples/ping.wav
+// Plays projects/<name>/samples/ping.wav (or falls back to samples/ping.wav)
 s("ping*4").gain(0.45)
 ```
 
-## Project Structure
+## Runtime Modules
 
 - `src/server/server.ts` — Loopback-only Hono server (SSE `/events`, `/play`, `/stop`, `/ack`, `/status`, `/file`, `/save`, `/samples/*`, static `dist/`).
-- `src/server/cli.ts` — CLI controller (`start`, `play`, `watch`, `stop`, `status`) and Chrome launcher (`--autoplay-policy=no-user-gesture-required`).
+- `src/server/cli.ts` — CLI controller (`new`, `start`, `play`, `watch`, `stop`, `status`) and Chrome launcher (`--autoplay-policy=no-user-gesture-required`).
 - `src/shared/protocol.ts` — Shared TypeScript types for SSE events and HTTP payloads.
 - `src/client/App.tsx` — React studio monitor (transport badges, audio status, local samples list, revision counter, URL-backed `?file=` persistence).
 - `src/client/components/TrackEditor.tsx` — Editable CodeMirror 6 view with `Cmd+Enter` live evaluation and save-to-disk.

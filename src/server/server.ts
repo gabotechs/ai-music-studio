@@ -30,6 +30,7 @@ import type {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..', '..');
 const samplesDir = path.join(rootDir, 'samples');
+const projectsDir = path.join(rootDir, 'projects');
 
 const AUDIO_EXTS = new Set(['.wav', '.mp3', '.ogg', '.flac', '.m4a', '.webm']);
 const AUDIO_MIME: Record<string, string> = {
@@ -41,13 +42,27 @@ const AUDIO_MIME: Record<string, string> = {
   '.webm': 'audio/webm',
 };
 
-async function buildSampleMap(baseUrl: string): Promise<SampleMap> {
-  const map: SampleMap = { _base: `${baseUrl}/samples/` };
+/**
+ * If `activeFile` lives inside `projects/<name>/...`, returns the project's
+ * name and its local `samples/` directory path.
+ */
+function resolveActiveProjectSamples(activeFile: string | null): { projectName: string; dir: string } | null {
+  if (!activeFile) return null;
+  const resolved = path.resolve(rootDir, activeFile);
+  if (!resolved.startsWith(projectsDir + path.sep)) return null;
+  const rel = path.relative(projectsDir, resolved);
+  const projectName = rel.split(path.sep)[0];
+  if (!projectName || projectName.startsWith('.')) return null;
+  return { projectName, dir: path.join(projectsDir, projectName, 'samples') };
+}
+
+/** Scans a single samples directory (flat files + 1-level kit folders) into `map`. */
+async function scanSampleDir(dir: string, urlPrefix: string, map: SampleMap): Promise<void> {
   let entries;
   try {
-    entries = await fs.readdir(samplesDir, { withFileTypes: true });
+    entries = await fs.readdir(dir, { withFileTypes: true });
   } catch {
-    return map;
+    return;
   }
 
   for (const entry of entries) {
@@ -55,15 +70,29 @@ async function buildSampleMap(baseUrl: string): Promise<SampleMap> {
     if (entry.isFile()) {
       const ext = path.extname(entry.name).toLowerCase();
       if (!AUDIO_EXTS.has(ext)) continue;
-      map[path.basename(entry.name, ext)] = entry.name;
+      map[path.basename(entry.name, ext)] = `${urlPrefix}${entry.name}`;
     } else if (entry.isDirectory()) {
-      const files = (await fs.readdir(path.join(samplesDir, entry.name)))
+      const files = (await fs.readdir(path.join(dir, entry.name)))
         .filter((f) => !f.startsWith('.') && AUDIO_EXTS.has(path.extname(f).toLowerCase()))
         .sort();
       if (files.length > 0) {
-        map[entry.name] = files.map((f) => `${entry.name}/${f}`);
+        map[entry.name] = files.map((f) => `${urlPrefix}${entry.name}/${f}`);
       }
     }
+  }
+}
+
+/**
+ * Builds the merged Strudel sample map: shared `samples/` first, then
+ * project-local `projects/<name>/samples/` (which overrides shared sounds
+ * with the same name).
+ */
+async function buildSampleMap(baseUrl: string, activeFile: string | null): Promise<SampleMap> {
+  const map: SampleMap = { _base: `${baseUrl}/samples/` };
+  await scanSampleDir(samplesDir, '', map);
+  const project = resolveActiveProjectSamples(activeFile);
+  if (project) {
+    await scanSampleDir(project.dir, `__project/${project.projectName}/`, map);
   }
   return map;
 }
@@ -121,7 +150,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
   }
 
   app.get('/samples/strudel.json', async (c) => {
-    const map = await buildSampleMap(`http://${host}:${port}`);
+    const map = await buildSampleMap(`http://${host}:${port}`, state.activeFile);
     c.header('Access-Control-Allow-Origin', '*');
     c.header('Cache-Control', 'no-store');
     return c.json(map);
@@ -129,8 +158,23 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
 
   app.get('/samples/*', async (c) => {
     const rel = decodeURIComponent(c.req.path.slice('/samples/'.length));
-    const filePath = path.resolve(samplesDir, rel);
-    if (!filePath.startsWith(samplesDir + path.sep)) {
+    let baseDir = samplesDir;
+    let relPath = rel;
+
+    if (rel.startsWith('__project/')) {
+      const rest = rel.slice('__project/'.length);
+      const slashIdx = rest.indexOf('/');
+      if (slashIdx <= 0) return c.text('Not found', 404);
+      const projectName = rest.slice(0, slashIdx);
+      baseDir = path.resolve(projectsDir, projectName, 'samples');
+      if (!baseDir.startsWith(projectsDir + path.sep)) {
+        return c.text('Forbidden', 403);
+      }
+      relPath = rest.slice(slashIdx + 1);
+    }
+
+    const filePath = path.resolve(baseDir, relPath);
+    if (!filePath.startsWith(baseDir + path.sep)) {
       return c.text('Forbidden', 403);
     }
     try {
@@ -187,14 +231,17 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
   app.post('/play', async (c) => {
     const body = await c.req.json<PlayRequest>();
     let code = body.code;
-    if (!code && body.file) {
-      code = await fs.readFile(path.resolve(body.file), 'utf8');
+    const resolvedFile = body.file ? path.resolve(body.file) : null;
+    if (!code && resolvedFile) {
+      code = await fs.readFile(resolvedFile, 'utf8');
     }
     if (!code) {
       return c.json<ErrorResponse>({ ok: false, error: 'Missing "code" or "file"' }, 400);
     }
+    // Update activeFile before pushing SSE so `/samples/strudel.json` resolves project-local samples.
+    state.activeFile = resolvedFile;
     try {
-      const ack = await sendCommand('play', { code, file: body.file || null });
+      const ack = await sendCommand('play', { code, file: resolvedFile });
       return c.json(ack, ack.ok ? 200 : 422);
     } catch (err) {
       return c.json<ErrorResponse>({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
