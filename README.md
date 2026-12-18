@@ -4,47 +4,67 @@ An AI-driven music studio powered by [Strudel](https://strudel.cc/). AI agents w
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph Agent["AI Agent / User"]
-        Skills["Skills<br/>(skills/*)"]
-        CLI["Studio CLI<br/>(server/cli.ts)"]
-    end
-
-    subgraph Disk["Local Workspace"]
-        Tracks[".strudel Tracks"]
-        Samples["samples/<br/>(.wav, .mp3, .ogg, ...)"]
-    end
-
-    subgraph Server["Hono Loopback Server (127.0.0.1:4322)"]
-        API["Control API<br/>POST /play, /stop<br/>GET /status"]
-        SSE["SSE Stream<br/>GET /events"]
-        Ack["Ack Endpoint<br/>POST /ack"]
-        SampleSrv["Sample Server<br/>GET /samples/strudel.json<br/>GET /samples/*"]
-        Static["Static UI<br/>dist/"]
-    end
-
-    subgraph Browser["Chrome App Window (Autoplay Enabled)"]
-        UI["React + Tailwind UI<br/>(src/App.tsx)"]
-        Editor["CodeMirror 6<br/>Track Editor<br/>(TrackEditor.tsx)"]
-        Engine["@strudel/web<br/>(src/lib/strudel.ts)"]
-        Audio["Web Audio API<br/>(Speakers)"]
-    end
-
-    Skills -.-> CLI
-    Tracks --> CLI
-    CLI -->|"HTTP JSON"| API
-    API -->|"play / stop"| SSE
-    SSE -->|"EventSource"| UI
-    UI --> Editor
-    UI --> Engine
-    Samples --> SampleSrv
-    SampleSrv -->|"auto-refresh on play"| Engine
-    Engine --> Audio
-    Engine -->|"eval + audioState"| Ack
-    Ack --> API
-    Static --> UI
 ```
++-------------------------------------------------------------------------+
+|  AI Agent / User                                                        |
+|  - Skills (skills/*)                                                    |
+|  - Studio CLI (src/server/cli.ts): start | play | watch | stop | status |
++-------------------------------+-----------------------------------------+
+                                |
+                                | HTTP JSON (POST /play, POST /stop, GET /status)
+                                v
++-------------------------------------------------------------------------+
+|  Hono Loopback Server  (src/server/server.ts  @  127.0.0.1:4322)        |
+|                                                                         |
+|  - Control API:   POST /play, POST /stop, GET /status                   |
+|  - Event Stream:  GET  /events  (SSE: pushes play & stop commands)      |
+|  - Ack Endpoint:  POST /ack     (receives eval & AudioContext results)  |
+|  - Workspace I/O: GET  /file, POST /save  (reads/writes .strudel files) |
+|  - Sample Server: GET  /samples/strudel.json, GET /samples/*            |
+|  - Static UI:     serves built React bundle from dist/                  |
++----------+---------------------+----------------------------+-----------+
+           |                     |                            ^
+           | reads/writes        | SSE (play / stop)          | HTTP
+           | .strudel &          | + static UI & samples      | POST /ack
+           | samples/*           |                            | GET /file, POST /save
+           v                     v                            |
++--------------------+   +------------------------------------+-----------+
+|  Local Workspace   |   |  Chrome App Window (Autoplay Enabled)          |
+|  - tracks/*.strudel|   |                                                |
+|  - samples/*       |   |  - React UI (src/client/App.tsx)               |
++--------------------+   |    * Syncs active file to URL (?file=...)      |
+                         |    * Transport, audio state & sample list      |
+                         |  - TrackEditor (src/client/components/)        |
+                         |    * CodeMirror 6 editor, Cmd+Enter to apply   |
+                         |  - Strudel Engine (src/client/lib/strudel.ts)  |
+                         |    * @strudel/web + explicit Web AudioContext  |
+                         |    * Auto-reloads /samples/strudel.json        |
+                         |                         |                      |
+                         |                         v                      |
+                         |                 Web Audio API -> Speakers      |
+                         +------------------------------------------------+
+```
+
+### Components & Communication
+
+1. **AI Agent / User & CLI (`src/server/cli.ts`)**:
+   - The CLI starts the local server + Chrome (`studio:start`), pushes a `.strudel` file (`studio:play`), watches a file for IDE saves (`studio:watch`), silences playback (`studio:stop`), or queries state (`studio:status`).
+   - All commands talk to the Hono server over loopback HTTP JSON (`127.0.0.1:4322`).
+
+2. **Hono Loopback Server (`src/server/server.ts`)**:
+   - Acts as the bridge between the CLI/filesystem and the browser audio engine.
+   - Holds an open **Server-Sent Events (`GET /events`)** connection to the browser. When `POST /play` or `POST /stop` arrives, the server assigns a command ID, pushes the event over SSE, and waits for the browser to reply on **`POST /ack`** before returning the result to the caller.
+   - Dynamically scans `samples/` on every request to **`GET /samples/strudel.json`** and serves audio files under **`GET /samples/*`**.
+   - Exposes **`GET /file`** and **`POST /save`** (restricted to the workspace root) so the browser UI can reload the active file on refresh and save manual edits back to disk.
+
+3. **Shared Protocol (`src/shared/protocol.ts`)**:
+   - Defines all TypeScript interfaces shared by the server, CLI, and React client (`PlayCommand`, `StopCommand`, `EngineAck`, `StudioStatus`, `FileResponse`, `SaveRequest`, `SampleMap`).
+
+4. **Browser Studio Monitor (`src/client/`)**:
+   - Launched by `studio:start` in a dedicated Chrome app window with `--autoplay-policy=no-user-gesture-required` so Web Audio starts without manual clicks.
+   - **`App.tsx`** subscribes to `/events`, updates the URL (`/?file=...`) so `Cmd+R` preserves the open track, and reports evaluation/audio status back via `POST /ack`.
+   - **`TrackEditor.tsx`** renders an editable CodeMirror 6 view where **Cmd+Enter** evaluates changes live and saves them to disk via `POST /save`.
+   - **`lib/strudel.ts`** boots `@strudel/web` with an explicit `AudioContext`, refreshes local samples before every evaluation, and outputs audio through the Web Audio API.
 
 ## Quick Start
 
