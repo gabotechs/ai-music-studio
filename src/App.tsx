@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Play, Square, Volume2, VolumeX, Disc3, AlertCircle } from 'lucide-react';
-import { LiveDiffEditor } from './components/LiveDiffEditor';
+import { TrackEditor } from './components/TrackEditor';
 import {
   bootStrudel,
   ensureAudio,
@@ -23,6 +23,7 @@ async function sendAck(payload: Record<string, unknown>) {
   });
 }
 
+/** Root studio monitor component. */
 export function App() {
   const [status, setStatus] = useState<'initializing' | 'ready' | 'playing' | 'stopped' | 'error'>('initializing');
   const [audioState, setAudioState] = useState('uninitialized');
@@ -285,8 +286,8 @@ export function App() {
         )}
 
         <div className="flex-1">
-          <LiveDiffEditor
-            current={currentCode}
+          <TrackEditor
+            value={currentCode}
             onChange={(val) => {
               draftRef.current = val;
               setDirty(val !== currentCode);

@@ -1,6 +1,6 @@
 /**
- * Editable CodeMirror 6 view with JavaScript syntax highlighting
- * and `Cmd/Ctrl+Enter` to evaluate & save live.
+ * Editable CodeMirror 6 editor for `.strudel` tracks with JavaScript syntax
+ * highlighting and `Cmd/Ctrl+Enter` live evaluation.
  */
 import { useEffect, useRef } from 'react';
 import { EditorState } from '@codemirror/state';
@@ -8,13 +8,17 @@ import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { javascript } from '@codemirror/lang-javascript';
 import { oneDark } from '@codemirror/theme-one-dark';
 
-interface LiveDiffEditorProps {
-  current: string;
+export interface TrackEditorProps {
+  /** Current saved/evaluated track source loaded into the editor. */
+  value: string;
+  /** Called whenever the user edits the document. */
   onChange: (value: string) => void;
+  /** Called when the user triggers live evaluation (`Cmd/Ctrl+Enter`). */
   onEvaluate: (value: string) => void;
 }
 
-export function LiveDiffEditor({ current, onChange, onEvaluate }: LiveDiffEditorProps) {
+/** Renders an editable CodeMirror 6 Strudel code editor. */
+export function TrackEditor({ value, onChange, onEvaluate }: TrackEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onChangeRef = useRef(onChange);
   const onEvaluateRef = useRef(onEvaluate);
@@ -27,7 +31,7 @@ export function LiveDiffEditor({ current, onChange, onEvaluate }: LiveDiffEditor
 
     const view = new EditorView({
       state: EditorState.create({
-        doc: current,
+        doc: value,
         extensions: [
           lineNumbers(),
           javascript(),
@@ -56,7 +60,7 @@ export function LiveDiffEditor({ current, onChange, onEvaluate }: LiveDiffEditor
     });
 
     return () => view.destroy();
-  }, [current]);
+  }, [value]);
 
   return (
     <div

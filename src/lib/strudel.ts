@@ -16,6 +16,7 @@ let audioContext: AudioContext | null = null;
 let audioInitialized = false;
 let booted = false;
 
+/** Returns the current Web Audio `AudioContext` state (e.g. `"running"`, `"suspended"`). */
 export function getAudioState(): string {
   try {
     return (audioContext ?? getAudioContext())?.state ?? 'uninitialized';
@@ -24,6 +25,7 @@ export function getAudioState(): string {
   }
 }
 
+/** Initializes Web Audio once and resumes the `AudioContext` if suspended. */
 export async function ensureAudio(): Promise<string> {
   if (!audioContext || audioContext.state === 'closed') {
     audioContext = new AudioContext();
@@ -39,6 +41,7 @@ export async function ensureAudio(): Promise<string> {
   return getAudioState();
 }
 
+/** Fetches `/samples/strudel.json` and registers any local samples with Strudel. */
 export async function refreshLocalSamples(): Promise<string[]> {
   try {
     const res = await fetch('/samples/strudel.json', { cache: 'no-store' });
@@ -54,6 +57,7 @@ export async function refreshLocalSamples(): Promise<string[]> {
   }
 }
 
+/** Boots Strudel with an explicit `AudioContext` and loads local samples. */
 export async function bootStrudel(): Promise<{ audioState: string; localSamples: string[] }> {
   if (!booted) {
     audioContext = new AudioContext();
@@ -69,6 +73,7 @@ export async function bootStrudel(): Promise<{ audioState: string; localSamples:
   return { audioState: getAudioState(), localSamples };
 }
 
+/** Refreshes local samples, evaluates a `.strudel` patch, and starts playback. */
 export async function playPatch(code: string): Promise<{ audioState: string; localSamples: string[] }> {
   await ensureAudio();
   const localSamples = await refreshLocalSamples();
@@ -76,6 +81,7 @@ export async function playPatch(code: string): Promise<{ audioState: string; loc
   return { audioState: getAudioState(), localSamples };
 }
 
+/** Silences active Strudel playback (`hush()`). */
 export function stopPlayback(): string {
   hush();
   return getAudioState();

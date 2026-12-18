@@ -26,7 +26,7 @@ flowchart LR
 
     subgraph Browser["Chrome App Window (Autoplay Enabled)"]
         UI["React + Tailwind UI<br/>(src/App.tsx)"]
-        Diff["CodeMirror 6<br/>Unified Live Diff<br/>(LiveDiffEditor.tsx)"]
+        Editor["CodeMirror 6<br/>Track Editor<br/>(TrackEditor.tsx)"]
         Engine["@strudel/web<br/>(src/lib/strudel.ts)"]
         Audio["Web Audio API<br/>(Speakers)"]
     end
@@ -36,7 +36,7 @@ flowchart LR
     CLI -->|"HTTP JSON"| API
     API -->|"play / stop"| SSE
     SSE -->|"EventSource"| UI
-    UI --> Diff
+    UI --> Editor
     UI --> Engine
     Samples --> SampleSrv
     SampleSrv -->|"auto-refresh on play"| Engine
@@ -56,7 +56,10 @@ npm install
 npm run studio:start
 
 # Play a .strudel track (in another terminal)
-npm run studio:play -- skills/setup-strudel/assets/smoke.strudel
+npm run studio:play -- tracks/four-on-the-floor.strudel
+
+# Watch a .strudel track and auto-reload on save
+npm run studio:watch -- tracks/four-on-the-floor.strudel
 
 # Check engine & Web Audio status
 npm run studio:status
@@ -76,9 +79,9 @@ s("ping*4").gain(0.45)
 
 ## Project Structure
 
-- `server/index.ts` — Loopback-only Hono server (SSE `/events`, `/play`, `/stop`, `/ack`, `/status`, `/samples/*`, static `dist/`).
-- `server/cli.ts` — CLI controller and Chrome launcher (`--autoplay-policy=no-user-gesture-required`).
-- `src/App.tsx` — React studio monitor (transport badges, audio status, local samples list, revision counter).
-- `src/components/LiveDiffEditor.tsx` — Read-only CodeMirror 6 view with `@codemirror/merge` unified diffs for live LLM edits.
+- `server/index.ts` — Loopback-only Hono server (SSE `/events`, `/play`, `/stop`, `/ack`, `/status`, `/file`, `/save`, `/samples/*`, static `dist/`).
+- `server/cli.ts` — CLI controller (`start`, `play`, `watch`, `stop`, `status`) and Chrome launcher (`--autoplay-policy=no-user-gesture-required`).
+- `src/App.tsx` — React studio monitor (transport badges, audio status, local samples list, revision counter, URL-backed `?file=` persistence).
+- `src/components/TrackEditor.tsx` — Editable CodeMirror 6 view with `Cmd+Enter` live evaluation and save-to-disk.
 - `src/lib/strudel.ts` — `@strudel/web` wrapper with explicit `AudioContext` and automatic local sample loading.
 - `skills/` — Agent skills for setup, composition, arrangement, and live operation.

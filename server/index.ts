@@ -66,6 +66,10 @@ async function buildSampleMap(baseUrl: string) {
   return map;
 }
 
+/**
+ * Creates the loopback-only Hono studio server with SSE command streaming,
+ * workspace `.strudel` file read/save endpoints, and dynamic local sample serving.
+ */
 export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
   const app = new Hono();
   const clients = new Set<SSEStreamingApi>();
