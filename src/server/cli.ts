@@ -13,7 +13,7 @@ import { watch } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { createStudioServer } from './index.ts';
+import { createStudioServer } from './server.ts';
 import type { PlayRequest, StudioStatus } from '../shared/protocol.ts';
 
 const HOST = '127.0.0.1';
