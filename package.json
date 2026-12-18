@@ -7,11 +7,11 @@
   "scripts": {
     "build": "vite build",
     "dev:ui": "vite",
-    "studio:start": "npm run build && tsx server/cli.ts start",
-    "studio:play": "tsx server/cli.ts play",
-    "studio:watch": "tsx server/cli.ts watch",
-    "studio:stop": "tsx server/cli.ts stop",
-    "studio:status": "tsx server/cli.ts status"
+    "studio:start": "npm run build && tsx src/server/cli.ts start",
+    "studio:play": "tsx src/server/cli.ts play",
+    "studio:watch": "tsx src/server/cli.ts watch",
+    "studio:stop": "tsx src/server/cli.ts stop",
+    "studio:status": "tsx src/server/cli.ts status"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "^6.2.5",

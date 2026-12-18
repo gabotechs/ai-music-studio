@@ -79,9 +79,10 @@ s("ping*4").gain(0.45)
 
 ## Project Structure
 
-- `server/index.ts` — Loopback-only Hono server (SSE `/events`, `/play`, `/stop`, `/ack`, `/status`, `/file`, `/save`, `/samples/*`, static `dist/`).
-- `server/cli.ts` — CLI controller (`start`, `play`, `watch`, `stop`, `status`) and Chrome launcher (`--autoplay-policy=no-user-gesture-required`).
-- `src/App.tsx` — React studio monitor (transport badges, audio status, local samples list, revision counter, URL-backed `?file=` persistence).
-- `src/components/TrackEditor.tsx` — Editable CodeMirror 6 view with `Cmd+Enter` live evaluation and save-to-disk.
-- `src/lib/strudel.ts` — `@strudel/web` wrapper with explicit `AudioContext` and automatic local sample loading.
+- `src/server/index.ts` — Loopback-only Hono server (SSE `/events`, `/play`, `/stop`, `/ack`, `/status`, `/file`, `/save`, `/samples/*`, static `dist/`).
+- `src/server/cli.ts` — CLI controller (`start`, `play`, `watch`, `stop`, `status`) and Chrome launcher (`--autoplay-policy=no-user-gesture-required`).
+- `src/shared/protocol.ts` — Shared TypeScript types for SSE events and HTTP payloads.
+- `src/client/App.tsx` — React studio monitor (transport badges, audio status, local samples list, revision counter, URL-backed `?file=` persistence).
+- `src/client/components/TrackEditor.tsx` — Editable CodeMirror 6 view with `Cmd+Enter` live evaluation and save-to-disk.
+- `src/client/lib/strudel.ts` — `@strudel/web` wrapper with explicit `AudioContext` and automatic local sample loading.
 - `skills/` — Agent skills for setup, composition, arrangement, and live operation.
