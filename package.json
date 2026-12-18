@@ -10,7 +10,6 @@
     "studio:new": "tsx src/server/cli.ts new",
     "studio:start": "npm run build && tsx src/server/cli.ts start",
     "studio:play": "tsx src/server/cli.ts play",
-    "studio:watch": "tsx src/server/cli.ts watch",
     "studio:stop": "tsx src/server/cli.ts stop",
     "studio:status": "tsx src/server/cli.ts status"
   },

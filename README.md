@@ -8,7 +8,7 @@ An AI-driven music studio powered by [Strudel](https://strudel.cc/). AI agents w
 +-------------------------------------------------------------------------+
 |  AI Agent / User                                                        |
 |  - Skills (skills/*)                                                    |
-|  - Studio CLI (src/server/cli.ts): start | play | watch | stop | status |
+|  - Studio CLI (src/server/cli.ts): new | start | play | stop | status   |
 +-------------------------------+-----------------------------------------+
                                 |
                                 | HTTP JSON (POST /play, POST /stop, GET /status)
@@ -48,7 +48,7 @@ An AI-driven music studio powered by [Strudel](https://strudel.cc/). AI agents w
 ### Components & Communication
 
 1. **AI Agent / User & CLI (`src/server/cli.ts`)**:
-   - The CLI starts the local server + Chrome (`studio:start`), pushes a `.strudel` file (`studio:play`), watches a file for IDE saves (`studio:watch`), silences playback (`studio:stop`), or queries state (`studio:status`).
+   - The CLI scaffolds projects (`studio:new`), starts the local server + Chrome (`studio:start`), plays a project and watches it for live saves (`studio:play`), silences playback (`studio:stop`), or queries state (`studio:status`).
    - All commands talk to the Hono server over loopback HTTP JSON (`127.0.0.1:4322`).
 
 2. **Hono Loopback Server (`src/server/server.ts`)**:
@@ -78,11 +78,8 @@ npm run studio:start
 # Scaffold a new song project under projects/<name>/
 npm run studio:new -- my-groove
 
-# Play a project (or any .strudel file) in another terminal
+# Play a project (or any .strudel file) and auto-reload on save
 npm run studio:play -- projects/four-on-the-floor
-
-# Watch a project and auto-reload on save
-npm run studio:watch -- projects/four-on-the-floor
 
 # Check engine & Web Audio status
 npm run studio:status
@@ -130,7 +127,7 @@ s("ping*4").gain(0.45)
 ## Runtime Modules
 
 - `src/server/server.ts` — Loopback-only Hono server (SSE `/events`, `/play`, `/stop`, `/ack`, `/status`, `/file`, `/save`, `/samples/*`, static `dist/`).
-- `src/server/cli.ts` — CLI controller (`new`, `start`, `play`, `watch`, `stop`, `status`) and Chrome launcher (`--autoplay-policy=no-user-gesture-required`).
+- `src/server/cli.ts` — CLI controller (`new`, `start`, `play`, `stop`, `status`) and Chrome launcher (`--autoplay-policy=no-user-gesture-required`).
 - `src/shared/protocol.ts` — Shared TypeScript types for SSE events and HTTP payloads.
 - `src/client/App.tsx` — React studio monitor (transport badges, audio status, local samples list, revision counter, URL-backed `?file=` persistence).
 - `src/client/components/TrackEditor.tsx` — Editable CodeMirror 6 view with `Cmd+Enter` live evaluation and save-to-disk.

@@ -5,8 +5,7 @@
  * Commands:
  *   new <name>          Scaffold a new song project under `projects/<name>/`.
  *   start [--headless]  Start the Hono loopback server and launch Chrome with autoplay enabled.
- *   play <path>         Send a `.strudel` file (or project folder) to the running engine.
- *   watch <path>        Watch a `.strudel` file (or project folder) and auto-reload on save.
+ *   play <path> [--once] Play a `.strudel` file (or project folder) and watch for saves.
  *   stop                Silence playback (`hush()`).
  *   status              Query connection, playback, and Web Audio state.
  */
@@ -149,56 +148,43 @@ async function cmdNew(args: string[]) {
 }
 
 async function cmdPlay(args: string[]) {
-  const file = args[0];
+  const once = args.includes('--once');
+  const file = args.find((a) => !a.startsWith('--'));
   if (!file) {
-    console.error('Usage: npm run studio:play -- <track.strudel | projects/<name>>');
-    process.exit(1);
-  }
-  const absPath = await resolveTrackPath(file);
-  const code = await fs.readFile(absPath, 'utf8');
-  const body: PlayRequest = { code, file: absPath };
-  const res = await fetch(`${BASE_URL}/play`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json();
-  console.log(JSON.stringify(data, null, 2));
-  if (!res.ok) process.exit(1);
-}
-
-async function cmdWatch(args: string[]) {
-  const file = args[0];
-  if (!file) {
-    console.error('Usage: npm run studio:watch -- <track.strudel | projects/<name>>');
+    console.error('Usage: npm run studio:play -- <track.strudel | projects/<name>> [--once]');
     process.exit(1);
   }
   const absPath = await resolveTrackPath(file);
   let lastCode = '';
   let timer: NodeJS.Timeout | null = null;
 
-  async function push() {
+  async function push(initial = false) {
     try {
       const code = await fs.readFile(absPath, 'utf8');
-      if (code === lastCode) return;
+      if (!initial && code === lastCode) return;
       lastCode = code;
+      const body: PlayRequest = { code, file: absPath };
       const res = await fetch(`${BASE_URL}/play`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, file: absPath }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       console.log(`[${new Date().toLocaleTimeString()}]`, JSON.stringify(data));
+      if (initial && !res.ok && once) process.exit(1);
     } catch (err) {
       console.error(err instanceof Error ? err.message : String(err));
+      if (initial && once) process.exit(1);
     }
   }
 
-  await push();
+  await push(true);
+  if (once) return;
+
   console.log(`Watching ${absPath} for changes...`);
   watch(absPath, () => {
     if (timer) clearTimeout(timer);
-    timer = setTimeout(push, 150);
+    timer = setTimeout(() => push(false), 150);
   });
 }
 
@@ -220,12 +206,11 @@ try {
   if (cmd === 'new') await cmdNew(rest);
   else if (cmd === 'start') await cmdStart(rest);
   else if (cmd === 'play') await cmdPlay(rest);
-  else if (cmd === 'watch') await cmdWatch(rest);
   else if (cmd === 'stop') await cmdStop();
   else if (cmd === 'status') await cmdStatus();
   else {
     console.error(
-      'Usage: tsx src/server/cli.ts <new <name> | start [--headless] | play <path> | watch <path> | stop | status>',
+      'Usage: tsx src/server/cli.ts <new <name> | start [--headless] | play <path> [--once] | stop | status>',
     );
     process.exit(1);
   }
