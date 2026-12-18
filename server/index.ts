@@ -187,6 +187,36 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
     }
   });
 
+  app.get('/file', async (c) => {
+    const reqPath = c.req.query('path');
+    if (!reqPath) {
+      return c.json({ ok: false, error: 'Missing "path" query parameter' }, 400);
+    }
+    const target = path.resolve(rootDir, reqPath);
+    if (!target.startsWith(rootDir + path.sep)) {
+      return c.json({ ok: false, error: 'Refusing to read outside the studio workspace' }, 403);
+    }
+    try {
+      const code = await fs.readFile(target, 'utf8');
+      return c.json({ ok: true, file: target, code });
+    } catch {
+      return c.json({ ok: false, error: 'File not found' }, 404);
+    }
+  });
+
+  app.post('/save', async (c) => {
+    const body = await c.req.json<{ file?: string; code?: string }>();
+    if (!body.file || typeof body.code !== 'string') {
+      return c.json({ ok: false, error: 'Missing "file" or "code"' }, 400);
+    }
+    const target = path.resolve(body.file);
+    if (!target.startsWith(rootDir + path.sep)) {
+      return c.json({ ok: false, error: 'Refusing to write outside the studio workspace' }, 403);
+    }
+    await fs.writeFile(target, body.code, 'utf8');
+    return c.json({ ok: true, file: target });
+  });
+
   // Serve built React app from dist/
   app.use('/*', serveStatic({ root: './dist' }));
 

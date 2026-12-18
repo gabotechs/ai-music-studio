@@ -9,6 +9,7 @@
  *   status              Query connection, playback, and Web Audio state.
  */
 import fs from 'node:fs/promises';
+import { watch } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -103,6 +104,41 @@ async function cmdPlay(args: string[]) {
   if (!res.ok) process.exit(1);
 }
 
+async function cmdWatch(args: string[]) {
+  const file = args[0];
+  if (!file) {
+    console.error('Usage: npm run studio:watch -- <track.strudel>');
+    process.exit(1);
+  }
+  const absPath = path.resolve(file);
+  let lastCode = '';
+  let timer: NodeJS.Timeout | null = null;
+
+  async function push() {
+    try {
+      const code = await fs.readFile(absPath, 'utf8');
+      if (code === lastCode) return;
+      lastCode = code;
+      const res = await fetch(`${BASE_URL}/play`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, file: absPath }),
+      });
+      const data = await res.json();
+      console.log(`[${new Date().toLocaleTimeString()}]`, JSON.stringify(data));
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  await push();
+  console.log(`Watching ${absPath} for changes...`);
+  watch(absPath, () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(push, 150);
+  });
+}
+
 async function cmdStop() {
   const res = await fetch(`${BASE_URL}/stop`, { method: 'POST' });
   const data = await res.json();
@@ -120,10 +156,11 @@ const [cmd, ...rest] = process.argv.slice(2);
 try {
   if (cmd === 'start') await cmdStart(rest);
   else if (cmd === 'play') await cmdPlay(rest);
+  else if (cmd === 'watch') await cmdWatch(rest);
   else if (cmd === 'stop') await cmdStop();
   else if (cmd === 'status') await cmdStatus();
   else {
-    console.error('Usage: tsx server/cli.ts <start [--headless] | play <file> | stop | status>');
+    console.error('Usage: tsx server/cli.ts <start [--headless] | play <file> | watch <file> | stop | status>');
     process.exit(1);
   }
 } catch (err) {
