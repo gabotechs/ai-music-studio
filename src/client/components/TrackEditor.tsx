@@ -48,6 +48,14 @@ export function TrackEditor({ ref, placeholderText, onChange, onEvaluate }: Trac
         ...(placeholderText ? [placeholder(placeholderText)] : []),
         keymap.of([
           {
+            key: 'Mod-s',
+            preventDefault: true,
+            run: (v) => {
+              onEvaluateRef.current(v.state.doc.toString());
+              return true;
+            },
+          },
+          {
             key: 'Mod-Enter',
             run: (v) => {
               onEvaluateRef.current(v.state.doc.toString());

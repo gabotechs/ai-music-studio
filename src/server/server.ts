@@ -7,6 +7,7 @@
  * evaluation + audio status acknowledgements via `POST /ack`.
  */
 import fs from 'node:fs/promises';
+import { watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
@@ -116,6 +117,51 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
     localSamples: [] as string[],
     error: null as string | null,
   };
+
+  let fileWatcher: FSWatcher | null = null;
+  let watchedFile: string | null = null;
+  let watchTimer: NodeJS.Timeout | null = null;
+  let lastSyncedCode: string | null = null;
+
+  /**
+   * Watches the parent directory of `filePath` so atomic IDE saves (write + rename)
+   * automatically push updated `.strudel` code to the connected browser editor.
+   */
+  function watchActiveFile(filePath: string | null) {
+    if (filePath === watchedFile) return;
+    if (fileWatcher) {
+      fileWatcher.close();
+      fileWatcher = null;
+    }
+    if (watchTimer) {
+      clearTimeout(watchTimer);
+      watchTimer = null;
+    }
+    watchedFile = filePath;
+    if (!filePath) return;
+
+    const dir = path.dirname(filePath);
+    const base = path.basename(filePath);
+    try {
+      fileWatcher = watch(dir, (_event, filename) => {
+        if (filename && filename !== base) return;
+        if (watchTimer) clearTimeout(watchTimer);
+        watchTimer = setTimeout(async () => {
+          if (!watchedFile || clients.size === 0) return;
+          try {
+            const code = await fs.readFile(watchedFile, 'utf8');
+            if (code === lastSyncedCode) return;
+            lastSyncedCode = code;
+            await sendCommand('play', { code, file: watchedFile });
+          } catch {
+            // Ignore transient read errors during atomic editor saves.
+          }
+        }, 150);
+      });
+    } catch {
+      // Directory may not exist; ignore.
+    }
+  }
 
   function sendCommand(
     event: Extract<StudioEventName, 'play'>,
@@ -240,6 +286,8 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
     }
     // Update activeFile before pushing SSE so `/samples/strudel.json` resolves project-local samples.
     state.activeFile = resolvedFile;
+    lastSyncedCode = code;
+    watchActiveFile(resolvedFile);
     try {
       const ack = await sendCommand('play', { code, file: resolvedFile });
       return c.json(ack, ack.ok ? 200 : 422);
@@ -268,6 +316,9 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
     }
     try {
       const code = await fs.readFile(target, 'utf8');
+      state.activeFile = target;
+      lastSyncedCode = code;
+      watchActiveFile(target);
       return c.json<FileResponse>({ ok: true, file: target, code });
     } catch {
       return c.json<ErrorResponse>({ ok: false, error: 'File not found' }, 404);
@@ -283,6 +334,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
     if (!target.startsWith(rootDir + path.sep)) {
       return c.json<ErrorResponse>({ ok: false, error: 'Refusing to write outside the studio workspace' }, 403);
     }
+    lastSyncedCode = body.code;
     await fs.writeFile(target, body.code, 'utf8');
     return c.json<SaveResponse>({ ok: true, file: target });
   });
@@ -298,6 +350,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
       }),
     close: () =>
       new Promise<void>((resolve) => {
+        watchActiveFile(null);
         if (!server) return resolve();
         server.close(() => resolve());
       }),
