@@ -1,16 +1,26 @@
 /**
  * Editable CodeMirror 6 editor for `.strudel` tracks with JavaScript syntax
- * highlighting and `Cmd/Ctrl+Enter` live evaluation.
+ * highlighting, undo/redo history, and `Cmd/Ctrl+Enter` live evaluation.
  */
-import { useEffect, useRef } from 'react';
+import { type Ref, useEffect, useImperativeHandle, useRef } from 'react';
 import { EditorState } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers } from '@codemirror/view';
+import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { javascript } from '@codemirror/lang-javascript';
 import { oneDark } from '@codemirror/theme-one-dark';
 
+export interface TrackEditorHandle {
+  /** Returns the current document text in the editor. */
+  getValue: () => string;
+  /** Replaces the document text, optionally resetting undo history. */
+  setValue: (code: string, options?: { clearHistory?: boolean }) => void;
+}
+
 export interface TrackEditorProps {
-  /** Current saved/evaluated track source loaded into the editor. */
-  value: string;
+  /** Imperative handle for reading/replacing the editor document. */
+  ref?: Ref<TrackEditorHandle>;
+  /** Placeholder text shown when the document is empty. */
+  placeholderText?: string;
   /** Called whenever the user edits the document. */
   onChange: (value: string) => void;
   /** Called when the user triggers live evaluation (`Cmd/Ctrl+Enter`). */
@@ -18,49 +28,88 @@ export interface TrackEditorProps {
 }
 
 /** Renders an editable CodeMirror 6 Strudel code editor. */
-export function TrackEditor({ value, onChange, onEvaluate }: TrackEditorProps) {
+export function TrackEditor({ ref, placeholderText, onChange, onEvaluate }: TrackEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const syncingRef = useRef(false);
   const onChangeRef = useRef(onChange);
   const onEvaluateRef = useRef(onEvaluate);
   onChangeRef.current = onChange;
   onEvaluateRef.current = onEvaluate;
+
+  const createState = (doc: string) =>
+    EditorState.create({
+      doc,
+      extensions: [
+        lineNumbers(),
+        history(),
+        javascript(),
+        oneDark,
+        ...(placeholderText ? [placeholder(placeholderText)] : []),
+        keymap.of([
+          {
+            key: 'Mod-Enter',
+            run: (v) => {
+              onEvaluateRef.current(v.state.doc.toString());
+              return true;
+            },
+          },
+          ...historyKeymap,
+          ...defaultKeymap,
+        ]),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged && !syncingRef.current) {
+            onChangeRef.current(update.state.doc.toString());
+          }
+        }),
+        EditorView.theme({
+          '&': { height: '100%', fontSize: '13px' },
+          '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
+        }),
+      ],
+    });
+
+  useImperativeHandle(ref, () => ({
+    getValue: () => viewRef.current?.state.doc.toString() ?? '',
+    setValue: (code, options) => {
+      const view = viewRef.current;
+      if (!view) return;
+
+      if (options?.clearHistory) {
+        view.setState(createState(code));
+        return;
+      }
+
+      const current = view.state.doc.toString();
+      if (code === current) return;
+
+      syncingRef.current = true;
+      try {
+        view.dispatch({
+          changes: { from: 0, to: current.length, insert: code },
+        });
+      } finally {
+        syncingRef.current = false;
+      }
+    },
+  }));
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const view = new EditorView({
-      state: EditorState.create({
-        doc: value,
-        extensions: [
-          lineNumbers(),
-          javascript(),
-          oneDark,
-          keymap.of([
-            {
-              key: 'Mod-Enter',
-              run: (v) => {
-                onEvaluateRef.current(v.state.doc.toString());
-                return true;
-              },
-            },
-          ]),
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged) {
-              onChangeRef.current(update.state.doc.toString());
-            }
-          }),
-          EditorView.theme({
-            '&': { height: '100%', fontSize: '13px' },
-            '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
-          }),
-        ],
-      }),
+      state: createState(''),
       parent: container,
     });
 
-    return () => view.destroy();
-  }, [value]);
+    viewRef.current = view;
+
+    return () => {
+      viewRef.current = null;
+      view.destroy();
+    };
+  }, []);
 
   return (
     <div

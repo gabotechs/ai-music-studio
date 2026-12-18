@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Play, Square, Volume2, VolumeX, Disc3, AlertCircle } from 'lucide-react';
-import { TrackEditor } from './components/TrackEditor';
+import { TrackEditor, type TrackEditorHandle } from './components/TrackEditor';
 import {
   bootStrudel,
   ensureAudio,
@@ -39,10 +39,11 @@ export function App() {
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [localSamples, setLocalSamples] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [currentCode, setCurrentCode] = useState('// Waiting for a .strudel track...\n');
   const [dirty, setDirty] = useState(false);
 
-  const draftRef = useRef(currentCode);
+  const editorRef = useRef<TrackEditorHandle | null>(null);
+  const savedCodeRef = useRef('');
+  const activeFileRef = useRef<string | null>(null);
   const revRef = useRef(0);
 
   useEffect(() => {
@@ -63,9 +64,10 @@ export function App() {
           const res = await fetch(`/file?path=${encodeURIComponent(initialFile)}`);
           if (res.ok) {
             const data = (await res.json()) as FileResponse;
+            activeFileRef.current = data.file;
             setActiveFile(data.file);
-            setCurrentCode(data.code);
-            draftRef.current = data.code;
+            savedCodeRef.current = data.code;
+            editorRef.current?.setValue(data.code, { clearHistory: true });
             setDirty(false);
           }
         } catch {}
@@ -86,14 +88,18 @@ export function App() {
         setError(null);
         try {
           const result = await playPatch(code);
+          const nextFile = file || '(inline)';
+          const fileChanged = activeFileRef.current !== nextFile;
+          activeFileRef.current = nextFile;
+
           revRef.current += 1;
-          setCurrentCode(code);
-          draftRef.current = code;
+          savedCodeRef.current = code;
+          editorRef.current?.setValue(code, { clearHistory: fileChanged });
           setDirty(false);
 
           setRevision(revRef.current);
           setUpdatedAt(new Date().toLocaleTimeString());
-          setActiveFile(file || '(inline)');
+          setActiveFile(nextFile);
           if (file) {
             window.history.replaceState(null, '', `/?file=${encodeURIComponent(file)}`);
           }
@@ -161,8 +167,7 @@ export function App() {
     try {
       const result = await playPatch(code);
       revRef.current += 1;
-      setCurrentCode(code);
-      draftRef.current = code;
+      savedCodeRef.current = code;
       setDirty(false);
       setRevision(revRef.current);
       setUpdatedAt(new Date().toLocaleTimeString());
@@ -240,7 +245,7 @@ export function App() {
             </button>
           )}
           <button
-            onClick={() => handleEvaluate(draftRef.current)}
+            onClick={() => handleEvaluate(editorRef.current?.getValue() ?? '')}
             className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-medium ${
               dirty
                 ? 'bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/35'
@@ -291,11 +296,9 @@ export function App() {
 
         <div className="flex-1">
           <TrackEditor
-            value={currentCode}
-            onChange={(val) => {
-              draftRef.current = val;
-              setDirty(val !== currentCode);
-            }}
+            ref={editorRef}
+            placeholderText="// Waiting for a .strudel track..."
+            onChange={(val) => setDirty(val !== savedCodeRef.current)}
             onEvaluate={handleEvaluate}
           />
         </div>
