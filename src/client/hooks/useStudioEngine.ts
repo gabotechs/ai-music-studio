@@ -24,6 +24,7 @@ export interface StudioEngineState {
   localSamples: string[];
   dirty: boolean;
   handleUnlock: () => Promise<void>;
+  handleSave: (code: string) => Promise<void>;
   handleEvaluate: (code: string) => Promise<void>;
   handleStop: () => Promise<void>;
   handleEditorChange: (value: string) => void;
@@ -157,6 +158,19 @@ export function useStudioEngine(
     await sendAck({ id: 'hello', ok: true, audioState: state, playing: status === 'playing' });
   }
 
+  async function handleSave(code: string) {
+    if (status === 'playing') {
+      await handleEvaluate(code);
+      return;
+    }
+
+    if (activeFile && activeFile !== '(inline)') {
+      await saveTrackFile({ file: activeFile, code });
+    }
+    savedCodeRef.current = code;
+    setDirty(false);
+  }
+
   async function handleEvaluate(code: string) {
     editorRef.current?.setError(null);
     try {
@@ -203,6 +217,7 @@ export function useStudioEngine(
     localSamples,
     dirty,
     handleUnlock,
+    handleSave,
     handleEvaluate,
     handleStop,
     handleEditorChange,

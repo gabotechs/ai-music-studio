@@ -2,12 +2,13 @@
  * Top studio header bar showing transport status, Web Audio state,
  * and playback/unlock controls.
  */
-import { Disc3, Play, Square, Volume2, VolumeX } from 'lucide-react';
+import { Disc3, Play, Save, Square, Volume2, VolumeX } from 'lucide-react';
 import { useStudio } from '../context/StudioContext';
 
 /** Renders the studio monitor header with status badges and transport buttons. */
 export function StudioHeader() {
-  const { status, audioState, dirty, handleUnlock, evaluateCurrent, handleStop } = useStudio();
+  const { status, audioState, dirty, handleUnlock, saveCurrent, evaluateCurrent, handleStop } =
+    useStudio();
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900/80 px-4 py-3">
@@ -45,16 +46,21 @@ export function StudioHeader() {
             Unlock Audio
           </button>
         )}
+        {dirty && (
+          <button
+            onClick={saveCurrent}
+            className="inline-flex items-center gap-1 rounded-md bg-emerald-500/25 px-3 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/35"
+          >
+            <Save className="h-3 w-3" />
+            Save (⌘S)
+          </button>
+        )}
         <button
           onClick={evaluateCurrent}
-          className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-medium ${
-            dirty
-              ? 'bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/35'
-              : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
-          }`}
+          className="inline-flex items-center gap-1 rounded-md bg-zinc-800 px-3 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
         >
           <Play className="h-3 w-3" />
-          {dirty ? 'Save & Play (⌘S)' : 'Play (⌘S)'}
+          Play (⌘↵)
         </button>
         {status === 'playing' && (
           <button
