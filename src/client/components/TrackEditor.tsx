@@ -7,13 +7,17 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { javascript } from '@codemirror/lang-javascript';
+import { lintGutter, lintKeymap, setDiagnostics } from '@codemirror/lint';
 import { oneDark } from '@codemirror/theme-one-dark';
+import { errorToDiagnostics } from '../lib/diagnostics';
 
 export interface TrackEditorHandle {
   /** Returns the current document text in the editor. */
   getValue: () => string;
   /** Replaces the document text, optionally resetting undo history. */
   setValue: (code: string, options?: { clearHistory?: boolean }) => void;
+  /** Displays an evaluation error as inline IDE diagnostics, or clears them when `null`. */
+  setError: (err: unknown | null) => void;
 }
 
 export interface TrackEditorProps {
@@ -42,6 +46,7 @@ export function TrackEditor({ ref, placeholderText, onChange, onEvaluate }: Trac
       doc,
       extensions: [
         lineNumbers(),
+        lintGutter(),
         history(),
         javascript(),
         oneDark,
@@ -62,6 +67,7 @@ export function TrackEditor({ ref, placeholderText, onChange, onEvaluate }: Trac
               return true;
             },
           },
+          ...lintKeymap,
           ...historyKeymap,
           ...defaultKeymap,
         ]),
@@ -99,6 +105,12 @@ export function TrackEditor({ ref, placeholderText, onChange, onEvaluate }: Trac
       } finally {
         syncingRef.current = false;
       }
+    },
+    setError: (err) => {
+      const view = viewRef.current;
+      if (!view) return;
+      const diagnostics = err ? errorToDiagnostics(err, view.state.doc) : [];
+      view.dispatch(setDiagnostics(view.state, diagnostics));
     },
   }));
 

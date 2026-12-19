@@ -7,8 +7,8 @@
   "scripts": {
     "build": "vite build",
     "dev:ui": "vite",
+    "test": "tsx --test src/client/lib/diagnostics.test.ts",
     "studio:new": "tsx src/server/cli.ts new",
-    "studio:start": "npm run build && tsx src/server/cli.ts start",
     "studio:play": "tsx src/server/cli.ts play",
     "studio:stop": "tsx src/server/cli.ts stop",
     "studio:status": "tsx src/server/cli.ts status"
@@ -16,6 +16,7 @@
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.6.0",
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.41.0",

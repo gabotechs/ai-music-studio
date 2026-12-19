@@ -83,6 +83,7 @@ export function App() {
       events.addEventListener('play', async (ev) => {
         const { id, code, file } = JSON.parse(ev.data) as PlayCommand;
         setError(null);
+        editorRef.current?.setError(null);
         try {
           const result = await playPatch(code);
           const nextFile = file || '(inline)';
@@ -110,6 +111,15 @@ export function App() {
             localSamples: result.localSamples,
           });
         } catch (err) {
+          const nextFile = file || '(inline)';
+          const fileChanged = activeFileRef.current !== nextFile;
+          activeFileRef.current = nextFile;
+          savedCodeRef.current = code;
+          editorRef.current?.setValue(code, { clearHistory: fileChanged });
+          editorRef.current?.setError(err);
+          setDirty(false);
+          setActiveFile(nextFile);
+
           const message = err instanceof Error ? err.stack || err.message : String(err);
           setError(message);
           setStatus('error');
@@ -157,6 +167,7 @@ export function App() {
 
   async function handleEvaluate(code: string) {
     setError(null);
+    editorRef.current?.setError(null);
     try {
       const result = await playPatch(code);
       savedCodeRef.current = code;
@@ -186,6 +197,7 @@ export function App() {
       const message = err instanceof Error ? err.stack || err.message : String(err);
       setError(message);
       setStatus('error');
+      editorRef.current?.setError(err);
     }
   }
 

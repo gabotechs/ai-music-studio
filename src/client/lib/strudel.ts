@@ -16,6 +16,7 @@ import type { SampleMap } from '../../shared/protocol';
 let audioContext: AudioContext | null = null;
 let audioInitialized = false;
 let booted = false;
+let lastEvalError: unknown = null;
 
 /** Returns the current Web Audio `AudioContext` state (e.g. `"running"`, `"suspended"`). */
 export function getAudioState(): string {
@@ -62,7 +63,12 @@ export async function refreshLocalSamples(): Promise<string[]> {
 export async function bootStrudel(): Promise<{ audioState: string; localSamples: string[] }> {
   if (!booted) {
     audioContext = new AudioContext();
-    await initStrudel({ audioContext });
+    await initStrudel({
+      audioContext,
+      onEvalError: (err: unknown) => {
+        lastEvalError = err;
+      },
+    });
     booted = true;
   }
   try {
@@ -78,7 +84,11 @@ export async function bootStrudel(): Promise<{ audioState: string; localSamples:
 export async function playPatch(code: string): Promise<{ audioState: string; localSamples: string[] }> {
   await ensureAudio();
   const localSamples = await refreshLocalSamples();
+  lastEvalError = null;
   await evaluate(code, true);
+  if (lastEvalError) {
+    throw lastEvalError;
+  }
   return { audioState: getAudioState(), localSamples };
 }
 
