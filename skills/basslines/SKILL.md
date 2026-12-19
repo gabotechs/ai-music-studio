@@ -1,0 +1,18 @@
+---
+name: basslines
+description: Write, layer, and mix basslines in Strudel for AI Music Studio. Use when building a track's bass foundation or balancing low-end gain against a melody.
+---
+
+# Basslines
+
+## Strudel Conventions
+
+- Set tempo as `setcpm(BPM / 4)` (1 cycle = 1 bar of 4/4) and map bar-by-bar chord roots in `< ... >`.
+- Define bass parts as named `const` layers so they can be soloed or tweaked independently.
+- For synthesized bass, pair a filtered mid layer (`sawtooth`/`square` + `lpf`/`lpq`) with a clean sub layer (`.sub(12).s("sine")`), keeping each layer around `gain(0.35–0.55)`.
+- For sampled bass from reference audio, use the **`sample-instrument`** skill (`skills/sample-instrument/SKILL.md`) to extract a single one-shot `.wav`, measure `f0`, and calibrate pitch with `.transpose(36 - sampleMidi)`.
+- Keep sampled bass around `gain(0.5–0.65)` when layered with melodies so the low end doesn't mask upper parts.
+
+## Audition
+
+Push changes live with `npm run studio:play -- projects/<song-slug> --once` and verify pocket, pitch alignment against a synth melody, and click-free attacks/releases.

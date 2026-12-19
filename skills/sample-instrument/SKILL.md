@@ -1,0 +1,63 @@
+---
+name: sample-instrument
+description: Turn a single one-shot WAV into a pitch-calibrated, playable MIDI-style Strudel instrument. Use when extracting a pitched note from reference audio, measuring its frequency with FFT, and calibrating its root pitch for Strudel's superdough sampler.
+---
+
+# Sample Instrument
+
+Extract **one clean, silence-bounded note** as a single `.wav` file and pitch-sequence it with `note(...)` in Strudel like a DAW sampler — rather than chopping a multi-bar progression into separate `.wav` files.
+
+## 1. Extract One Silence-Bounded Note
+
+Inspect the source RMS envelope (e.g., 10 ms windows) or `ffmpeg -af silencedetect` to find a single note with a clean attack and full decay into silence, then extract it with click-free fades and loudness normalization:
+
+```sh
+ffmpeg -y -ss <start_sec> -t <dur_sec> -i projects/<song-slug>/reference/<source>.wav \
+  -af "afade=t=in:st=0:d=0.002,afade=t=out:st=<dur_minus_0.01>:d=0.010,loudnorm=I=-14:TP=-1.5:LRA=11" \
+  -ar 44100 projects/<song-slug>/samples/<name>.wav
+```
+
+## 2. Measure Fundamental Pitch (`f0`) via Zero-Padded FFT
+
+Short one-shots need zero-padding (`nfft = 1 << 18`) for accurate frequency resolution. Inspect the top harmonic peaks to identify the true fundamental (and avoid locking onto the 2nd harmonic):
+
+```sh
+python3 -c "
+import wave, numpy as np
+w = wave.open('projects/<song-slug>/samples/<name>.wav', 'rb')
+sr, ch = w.getframerate(), w.getnchannels()
+x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).reshape(-1, ch).mean(axis=1)
+nfft = 1 << 18
+spec = np.abs(np.fft.rfft(x * np.hanning(len(x)), n=nfft))
+freqs = np.fft.rfftfreq(nfft, 1/sr)
+notes = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B']
+mask = (freqs >= 30) & (freqs <= 2000)
+f_sub, s_sub = freqs[mask], spec[mask]
+peaks = [i for i in range(1, len(s_sub)-1) if s_sub[i] > s_sub[i-1] and s_sub[i] > s_sub[i+1]]
+peaks.sort(key=lambda i: s_sub[i], reverse=True)
+for i in peaks[:5]:
+    f = f_sub[i]
+    m = 69 + 12 * np.log2(f / 440)
+    mi = round(m)
+    print(f'{f:7.2f} Hz | {notes[mi%12]}{mi//12-1:2d} (MIDI {mi}, {(m-mi)*100:+5.1f}c) | transpose={36 - mi:+d}')
+"
+```
+
+## 3. Calibrate to Strudel's `C2` (MIDI 36) Root
+
+- `superdough` computes `transpose = midi - 36` (`note("c2")` = MIDI 36 plays at `1.0x` speed, where `A4 = 69`, `C4 = 60`, `C3 = 48`, `C2 = 36`).
+- Always use **`.transpose(36 - sampleMidi)`** — **not** `.add()`, which does not transpose note strings in Strudel.
+- Add `.cut(1)` (or a unique cut group per instrument) so overlapping notes don't bleed together.
+
+```js
+// Example: sample rooted at G2 (MIDI 43) -> 36 - 43 = -7
+const instrument = note("<g2 f2 eb2 c2>")
+  .transpose(-7)
+  .s("<name>")
+  .cut(1)
+  .gain(0.6)
+```
+
+## 4. Sample Cache Gotcha
+
+Strudel caches loaded sample banks in memory by name. If you overwrite an existing `.wav` in `projects/<song-slug>/samples/`, use a new filename or reload the browser monitor so the updated audio is fetched.
