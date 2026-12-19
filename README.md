@@ -48,7 +48,7 @@ An AI-driven music studio powered by [Strudel](https://strudel.cc/). AI agents w
 ### Components & Communication
 
 1. **AI Agent / User & CLI (`src/server/cli.ts`)**:
-   - The CLI scaffolds projects (`studio:new`), starts the local server + Chrome (`studio:start`), plays a project and watches it for live saves (`studio:play`), silences playback (`studio:stop`), or queries state (`studio:status`).
+   - The CLI scaffolds projects (`studio:new`), starts the 1:1 local server + Chrome window and plays/watches a project (`studio:play`), silences playback (`studio:stop`), or queries state (`studio:status`).
    - All commands talk to the Hono server over loopback HTTP JSON (`127.0.0.1:4322`).
 
 2. **Hono Loopback Server (`src/server/server.ts`)**:
@@ -61,7 +61,7 @@ An AI-driven music studio powered by [Strudel](https://strudel.cc/). AI agents w
    - Defines all TypeScript interfaces shared by the server, CLI, and React client (`PlayCommand`, `StopCommand`, `EngineAck`, `StudioStatus`, `FileResponse`, `SaveRequest`, `SampleMap`).
 
 4. **Browser Studio Monitor (`src/client/`)**:
-   - Launched by `studio:start` in a dedicated Chrome app window with `--autoplay-policy=no-user-gesture-required` so Web Audio starts without manual clicks.
+   - Launched by `studio:play` in a dedicated Chrome app window with `--autoplay-policy=no-user-gesture-required` so Web Audio starts without manual clicks. Closing the window (or pressing `Ctrl+C`) shuts down the server.
    - **`App.tsx`** subscribes to `/events`, updates the URL (`/?file=...`) so `Cmd+R` preserves the open track, and reports evaluation/audio status back via `POST /ack`.
    - **`TrackEditor.tsx`** renders an editable CodeMirror 6 view where **Cmd+Enter** evaluates changes live and saves them to disk via `POST /save`.
    - **`lib/strudel.ts`** boots `@strudel/web` with an explicit `AudioContext`, refreshes local samples before every evaluation, and outputs audio through the Web Audio API.
@@ -69,16 +69,14 @@ An AI-driven music studio powered by [Strudel](https://strudel.cc/). AI agents w
 ## Quick Start
 
 ```sh
-# Install dependencies
+# Install dependencies & build the React UI
 npm install
-
-# Build the React UI, start the Hono loopback server, and open the Studio Monitor
-npm run studio:start
+npm run build
 
 # Scaffold a new song project under projects/<name>/
 npm run studio:new -- my-groove
 
-# Play a project (or any .strudel file) and auto-reload on save
+# Start the studio, play a project (or any .strudel file), and auto-reload on save
 npm run studio:play -- projects/four-on-the-floor
 
 # Check engine & Web Audio status

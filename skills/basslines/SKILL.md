@@ -15,4 +15,4 @@ description: Write, layer, and mix basslines in Strudel for AI Music Studio. Use
 
 ## Audition
 
-Push changes live with `npm run studio:play -- projects/<song-slug> --once` and verify pocket, pitch alignment against a synth melody, and click-free attacks/releases.
+Save `projects/<song-slug>/track.strudel` (the running studio re-evaluates automatically), check `npm run studio:status` for errors, and verify pocket, pitch alignment against a synth melody, and click-free attacks/releases.

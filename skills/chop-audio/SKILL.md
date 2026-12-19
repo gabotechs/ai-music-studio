@@ -87,4 +87,4 @@ s("vocal:0 vocal:1 vocal:2 vocal:3").gain(0.75)
 // Trigger a one-shot
 s("~ hook ~ hook").gain(0.7)
 ```
-Then push to the studio (`npm run studio:play -- projects/<song-slug> --once`) — the server reloads `/samples/strudel.json` automatically.
+Then save `projects/<song-slug>/track.strudel` — the running studio watches the file, reloads `/samples/strudel.json` automatically, and you can verify evaluation with `npm run studio:status`.
