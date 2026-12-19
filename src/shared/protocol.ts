@@ -45,10 +45,8 @@ export interface EngineAck {
 
 /** Snapshot returned by `GET /status`. */
 export interface StudioStatus {
-  /** Whether at least one browser engine is connected to `/events`. */
+  /** Whether the browser engine is connected to `/events`. */
   connected: boolean;
-  /** Number of active SSE browser clients. */
-  clients: number;
   /** Whether Strudel is currently playing. */
   playing: boolean;
   /** Current Web Audio `AudioContext.state`. */

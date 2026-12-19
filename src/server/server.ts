@@ -98,14 +98,22 @@ async function buildSampleMap(baseUrl: string, activeFile: string | null): Promi
   return map;
 }
 
+export interface StudioServerOptions {
+  host?: string;
+  port?: number;
+  /** Called when the active browser client disconnects and does not reconnect within a short reload grace period. */
+  onClientDisconnect?: () => void;
+}
+
 /**
  * Creates the loopback-only Hono studio server with SSE command streaming,
  * workspace `.strudel` file read/save endpoints, and dynamic local sample serving.
  */
-export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
+export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDisconnect }: StudioServerOptions = {}) {
   const app = new Hono();
-  const clients = new Set<SSEStreamingApi>();
+  let client: SSEStreamingApi | null = null;
   const pending = new Map<string, { resolve: (ack: EngineAck) => void; timer: NodeJS.Timeout }>();
+  let disconnectTimer: NodeJS.Timeout | null = null;
   let seq = 0;
 
   const state = {
@@ -146,7 +154,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
         if (filename && filename !== base) return;
         if (watchTimer) clearTimeout(watchTimer);
         watchTimer = setTimeout(async () => {
-          if (!watchedFile || clients.size === 0) return;
+          if (!watchedFile || !client) return;
           try {
             const code = await fs.readFile(watchedFile, 'utf8');
             if (code === lastSyncedCode) return;
@@ -177,9 +185,10 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
     payload: Record<string, unknown>,
     timeoutMs = 10000,
   ): Promise<EngineAck> {
-    if (clients.size === 0) {
+    if (!client) {
       return Promise.reject(new Error('No browser engine connected. Run studio:start first.'));
     }
+    const activeClient = client;
     const id = String(++seq);
     const data = JSON.stringify({ id, ...payload });
     return new Promise((resolve, reject) => {
@@ -188,9 +197,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
         reject(new Error(`Timed out waiting for browser ack on "${event}"`));
       }, timeoutMs);
       pending.set(id, { resolve, timer });
-      for (const stream of clients) {
-        stream.writeSSE({ event, data }).catch(() => {});
-      }
+      activeClient.writeSSE({ event, data }).catch(() => {});
     });
   }
 
@@ -237,13 +244,27 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
 
   app.get('/events', (c) =>
     streamSSE(c, async (stream) => {
-      clients.add(stream);
+      if (disconnectTimer) {
+        clearTimeout(disconnectTimer);
+        disconnectTimer = null;
+      }
+      if (client) {
+        void client.close();
+      }
+      client = stream;
       state.connected = true;
       await stream.writeSSE({ event: 'connected', data: '{}' });
       await new Promise<void>((resolve) => {
         stream.onAbort(() => {
-          clients.delete(stream);
-          state.connected = clients.size > 0;
+          if (client === stream) {
+            client = null;
+            state.connected = false;
+            if (onClientDisconnect) {
+              disconnectTimer = setTimeout(() => {
+                if (!client) onClientDisconnect();
+              }, 1500);
+            }
+          }
           resolve();
         });
       });
@@ -268,7 +289,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
   });
 
   app.get('/status', (c) => {
-    const status: StudioStatus = { ...state, clients: clients.size };
+    const status: StudioStatus = { ...state };
     return c.json(status);
   });
 
@@ -350,6 +371,9 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322 } = {}) {
       new Promise<void>((resolve) => {
         watchActiveFile(null);
         if (!server) return resolve();
+        if ('closeAllConnections' in server) {
+          server.closeAllConnections();
+        }
         server.close(() => resolve());
       }),
   };
