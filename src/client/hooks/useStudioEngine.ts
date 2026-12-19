@@ -22,7 +22,6 @@ export interface StudioEngineState {
   audioState: string;
   activeFile: string | null;
   localSamples: string[];
-  error: string | null;
   dirty: boolean;
   handleUnlock: () => Promise<void>;
   handleEvaluate: (code: string) => Promise<void>;
@@ -38,7 +37,6 @@ export function useStudioEngine(
   const [audioState, setAudioState] = useState('uninitialized');
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [localSamples, setLocalSamples] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
 
   const savedCodeRef = useRef('');
@@ -80,7 +78,6 @@ export function useStudioEngine(
 
       events.addEventListener('play', async (ev) => {
         const { id, code, file } = JSON.parse(ev.data) as PlayCommand;
-        setError(null);
         editorRef.current?.setError(null);
         try {
           const result = await playPatch(code);
@@ -119,7 +116,6 @@ export function useStudioEngine(
           setActiveFile(nextFile);
 
           const message = err instanceof Error ? err.stack || err.message : String(err);
-          setError(message);
           setStatus('error');
           await sendAck({
             id,
@@ -140,15 +136,13 @@ export function useStudioEngine(
           await sendAck({ id, ok: true, audioState: state, playing: false });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          setError(message);
           await sendAck({ id, ok: false, audioState: getAudioState(), playing: false, error: message });
         }
       });
     }
 
-    start().catch((err) => {
+    start().catch(() => {
       setStatus('error');
-      setError(err instanceof Error ? err.stack || err.message : String(err));
     });
 
     return () => {
@@ -164,7 +158,6 @@ export function useStudioEngine(
   }
 
   async function handleEvaluate(code: string) {
-    setError(null);
     editorRef.current?.setError(null);
     try {
       const result = await playPatch(code);
@@ -187,8 +180,6 @@ export function useStudioEngine(
         localSamples: result.localSamples,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.stack || err.message : String(err);
-      setError(message);
       setStatus('error');
       editorRef.current?.setError(err);
     }
@@ -210,7 +201,6 @@ export function useStudioEngine(
     audioState,
     activeFile,
     localSamples,
-    error,
     dirty,
     handleUnlock,
     handleEvaluate,

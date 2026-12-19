@@ -3,7 +3,6 @@
  * Wraps the studio workspace in `StudioProvider` so child components can read
  * engine state and actions via `useStudio()`.
  */
-import { ErrorBanner } from './components/ErrorBanner';
 import { StudioHeader } from './components/StudioHeader';
 import { TrackEditor } from './components/TrackEditor';
 import { TrackStatusBar } from './components/TrackStatusBar';
@@ -21,7 +20,6 @@ function StudioWorkspace() {
 
       <main className="flex flex-1 flex-col gap-3 p-4">
         <TrackStatusBar />
-        <ErrorBanner />
 
         <div className="flex-1">
           <TrackEditor
