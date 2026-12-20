@@ -82,6 +82,7 @@ Read the relevant skill before performing music production, sampling, or Strudel
 - **`skills/chop-audio/SKILL.md`** — Inspect, isolate, and chop audio files into local Strudel one-shots and multi-sample banks with `ffprobe` and `ffmpeg`.
 - **`skills/sample-instrument/SKILL.md`** — Extract a single one-shot WAV, measure its fundamental frequency, and pitch-calibrate it as a playable Strudel instrument.
 - **`skills/record-audio/SKILL.md`** — Guide the user to record live audio via the browser microphone recorder and prepare the resulting `.wav` + `.yaml` sidecars.
+- **`skills/sample-versioning/SKILL.md`** — Manage versioned audio samples using the flat `<id>.vN.wav` + `<id>.yaml` layout and the `npm run studio -- sample` CLI (`init`, `commit`, `amend`, `delete`).
 - **`skills/verify-sample/SKILL.md`** — Verify edited/recorded `.wav` samples (volume, audibility, pitch) and manage `.versions/<id>/vN.wav` snapshots before destructive edits.
 
 ## Conventions
