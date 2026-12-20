@@ -340,9 +340,21 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
     await fs.mkdir(targetDir, { recursive: true });
     const bytes = new Uint8Array(await audio.arrayBuffer());
     await fs.writeFile(targetFile, bytes);
+
+    // Save immutable v1 snapshot in .versions/<id>/v1.wav so edits can always be undone.
+    const versionDir = path.join(targetDir, '.versions', sanitizedName);
+    await fs.mkdir(versionDir, { recursive: true });
+    await fs.writeFile(path.join(versionDir, 'v1.wav'), bytes);
+
+    const createdAt = new Date().toISOString();
     await fs.writeFile(
       metadataFile,
-      serializeSampleYaml({ name: friendlyName || sanitizedName, description }),
+      serializeSampleYaml({
+        name: friendlyName || sanitizedName,
+        description,
+        version: 1,
+        versions: [{ version: 1, createdAt, note: 'Original recording' }],
+      }),
       'utf8',
     );
 
@@ -373,11 +385,23 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
     }
 
     await fs.mkdir(targetDir, { recursive: true });
+    let existingVersion: number | undefined;
+    let existingVersions: ReturnType<typeof parseSampleYaml>['versions'];
+    try {
+      const existing = parseSampleYaml(await fs.readFile(metadataFile, 'utf8'), sanitizedId);
+      existingVersion = existing.version;
+      existingVersions = existing.versions;
+    } catch {
+      // No existing .yaml sidecar
+    }
+
     await fs.writeFile(
       metadataFile,
       serializeSampleYaml({
         name: String(body.name ?? '').trim() || sanitizedId,
         description: String(body.description ?? '').trim(),
+        ...(existingVersion !== undefined ? { version: existingVersion } : {}),
+        ...(existingVersions !== undefined ? { versions: existingVersions } : {}),
       }),
       'utf8',
     );

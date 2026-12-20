@@ -28,35 +28,33 @@ Ask the user to record the specific sound you need (e.g. a dry hand clap, a voca
 
 Wait for the user to confirm they've recorded the take before proceeding.
 
-## 3. Discover & Inspect Recorded Samples
+## 3. Discover, Inspect & Verify Recorded Samples
+
+New recordings saved from the browser automatically create an immutable original backup at `projects/<song-slug>/samples/.versions/<id>/v1.wav` and initialize `version: 1` in `<id>.yaml`.
 
 Search sample `.yaml` sidecars to see what is available in the project (or shared `samples/`):
 ```sh
 grep -rn "" projects/<song-slug>/samples/*.yaml samples/*.yaml 2>/dev/null
 ```
 
-Verify the recorded `.wav` duration, sample rate, and loudness with `ffprobe` / `ffmpeg`:
-```sh
-ffprobe -v quiet -print_format json -show_format -show_streams \
-  projects/<song-slug>/samples/<id>.wav
+Run the **verify-sample** skill (`python3 skills/verify-sample/verify.py projects/<song-slug>/samples/<id>.wav`) to check duration, volume, spectral character, and pitch before making any edits.
 
-ffmpeg -i projects/<song-slug>/samples/<id>.wav -af volumedetect -f null -
-```
+## 4. Clean Up, Version & Re-Verify (Optional)
 
-## 4. Clean Up & Document Metadata (Optional)
-
-If the recording has leading/trailing silence or needs level normalization, trim and normalize in place with `ffmpeg`:
-```sh
-ffmpeg -y -i projects/<song-slug>/samples/<id>.wav \
-  -af "silenceremove=start_periods=1:start_threshold=-40dB:stop_periods=1:stop_threshold=-40dB,loudnorm=I=-16:TP=-1.5:LRA=11" \
-  -ar 44100 projects/<song-slug>/samples/<id>.clean.wav
-mv projects/<song-slug>/samples/<id>.clean.wav projects/<song-slug>/samples/<id>.wav
-```
+Before running any `ffmpeg` edit, ensure `.versions/<id>/v1.wav` exists (see **verify-sample**). After trimming or normalizing:
+1. Run `python3 skills/verify-sample/verify.py projects/<song-slug>/samples/<id>.wav`.
+2. If it reports `FAIL` (e.g., over-cropped or silent), restore `.versions/<id>/v1.wav` and retry with a gentler threshold (e.g. `-55dB` or manual `-ss`/`-t` trim).
+3. Once it passes, save the edited audio as `.versions/<id>/v2.wav` and update `version` / `versions` in `projects/<song-slug>/samples/<id>.yaml`.
 
 Keep the `.yaml` sidecar (`projects/<song-slug>/samples/<id>.yaml`) up to date so future agents can grep for it:
 ```yaml
 name: Desk Clap
 description: Dry percussive hand clap recorded on mic, punchy for 2 & 4 backbeats
+version: 1
+versions:
+  - version: 1
+    createdAt: "2026-12-20T00:00:00.000Z"
+    note: Original recording
 ```
 
 ## 5. Use in Strudel
