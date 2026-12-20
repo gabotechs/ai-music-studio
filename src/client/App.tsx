@@ -4,6 +4,7 @@
  * engine state and actions via `useStudio()`.
  */
 import { useAtomValue } from 'jotai';
+import { ProjectSidebar } from './components/ProjectSidebar';
 import { StudioHeader } from './components/StudioHeader';
 import { TrackEditor } from './components/TrackEditor';
 import { TrackStatusBar } from './components/TrackStatusBar';
@@ -37,20 +38,24 @@ function StudioWorkspace() {
     <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100">
       <StudioHeader />
 
-      <main className="flex flex-1 flex-col gap-3 p-4">
-        <TrackStatusBar />
+      <div className="flex flex-1 overflow-hidden">
+        <ProjectSidebar />
 
-        <div className="flex-1">
-          <TrackEditor
-            ref={editorRef}
-            vimMode={vimMode}
-            placeholderText="// Waiting for a .strudel track..."
-            onChange={handleEditorChange}
-            onSave={handleSave}
-            onTogglePlay={handleTogglePlay}
-          />
-        </div>
-      </main>
+        <main className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
+          <TrackStatusBar />
+
+          <div className="flex-1">
+            <TrackEditor
+              ref={editorRef}
+              vimMode={vimMode}
+              placeholderText="// Waiting for a .strudel track..."
+              onChange={handleEditorChange}
+              onSave={handleSave}
+              onTogglePlay={handleTogglePlay}
+            />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

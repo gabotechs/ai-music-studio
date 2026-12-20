@@ -102,3 +102,60 @@ export interface SampleMap {
   _base: string;
   [soundName: string]: string | string[];
 }
+
+/** Destination scope for a recorded sample. */
+export type SampleScope = 'project' | 'shared';
+
+/** Response body for `POST /samples/record`. */
+export interface SaveSampleResponse {
+  ok: true;
+  /** Sanitized sample name usable in Strudel (e.g. `s("my-clap")`). */
+  name: string;
+  /** Resolved absolute path of the saved `.wav` file on disk. */
+  file: string;
+  /** Where the sample was saved: active project or shared library. */
+  scope: SampleScope;
+}
+
+/** Metadata and playback info for a single local audio sample. */
+export interface SampleInfo {
+  /** Strudel sound key (filename without extension, e.g. `"bluebass_one"`). */
+  id: string;
+  /** Where the sample lives: active project or shared library. */
+  scope: SampleScope;
+  /** Browser-playable URL under `/samples/...`. */
+  url: string;
+  /** Friendly display name from `<id>.yaml` (falls back to `id`). */
+  name: string;
+  /** Description from `<id>.yaml` (empty string if none). */
+  description: string;
+  /** Whether a `.yaml` metadata sidecar exists on disk. */
+  hasMetadata: boolean;
+}
+
+/** Response body for `GET /project`. */
+export interface ProjectTreeResponse {
+  ok: true;
+  /** Active project folder name under `projects/`, or `null` if none. */
+  projectName: string | null;
+  /** `.strudel` files in the active project. */
+  tracks: Array<{ name: string; file: string }>;
+  /** Project-local samples in `projects/<name>/samples/`. */
+  projectSamples: SampleInfo[];
+  /** Shared samples in `samples/`. */
+  sharedSamples: SampleInfo[];
+}
+
+/** Request body for `POST /samples/metadata`. */
+export interface UpdateSampleMetadataRequest {
+  scope: SampleScope;
+  id: string;
+  name: string;
+  description: string;
+}
+
+/** Request body for `POST /samples/delete`. */
+export interface DeleteSampleRequest {
+  scope: SampleScope;
+  id: string;
+}

@@ -1,7 +1,17 @@
 /**
  * HTTP client helpers for communicating with the Hono studio server.
  */
-import type { EngineAck, FileResponse, SaveRequest } from '../../shared/protocol';
+import type {
+  DeleteSampleRequest,
+  EngineAck,
+  ErrorResponse,
+  FileResponse,
+  ProjectTreeResponse,
+  SampleScope,
+  SaveRequest,
+  SaveSampleResponse,
+  UpdateSampleMetadataRequest,
+} from '../../shared/protocol';
 
 /** Sends an engine acknowledgement to `POST /ack`. */
 export async function sendAck(payload: EngineAck): Promise<void> {
@@ -30,4 +40,67 @@ export async function saveTrackFile(body: SaveRequest): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+}
+
+/** Uploads a recorded `.wav` sample and its metadata to `POST /samples/record`. */
+export async function uploadRecordedSample(
+  wavBlob: Blob,
+  name: string,
+  scope: SampleScope,
+  friendlyName?: string,
+  description?: string,
+): Promise<SaveSampleResponse> {
+  const formData = new FormData();
+  formData.append('audio', wavBlob, `${name}.wav`);
+  formData.append('name', name);
+  formData.append('scope', scope);
+  if (friendlyName) formData.append('friendlyName', friendlyName);
+  if (description) formData.append('description', description);
+
+  const res = await fetch('/samples/record', {
+    method: 'POST',
+    body: formData,
+  });
+  const data = (await res.json()) as SaveSampleResponse | ErrorResponse;
+  if (!res.ok || !data.ok) {
+    throw new Error(!data.ok ? data.error : 'Failed to save recorded sample');
+  }
+  return data;
+}
+
+/** Fetches the active project's tracks and samples (with `.yaml` metadata) from `GET /project`. */
+export async function fetchProjectTree(): Promise<ProjectTreeResponse | null> {
+  try {
+    const res = await fetch('/project', { cache: 'no-store' });
+    if (!res.ok) return null;
+    return (await res.json()) as ProjectTreeResponse;
+  } catch {
+    return null;
+  }
+}
+
+/** Creates or updates a sample's `.yaml` metadata sidecar via `POST /samples/metadata`. */
+export async function updateSampleMetadata(body: UpdateSampleMetadataRequest): Promise<void> {
+  const res = await fetch('/samples/metadata', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as ErrorResponse | null;
+    throw new Error(data?.error || 'Failed to update sample metadata');
+  }
+}
+
+/** Deletes a sample audio file and its `.yaml` sidecar via `POST /samples/delete`. */
+export async function deleteSample(body: DeleteSampleRequest): Promise<void> {
+  const res = await fetch('/samples/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as ErrorResponse | null;
+    throw new Error(data?.error || 'Failed to delete sample');
+  }
 }

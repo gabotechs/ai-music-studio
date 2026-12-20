@@ -15,18 +15,25 @@ import { streamSSE, type SSEStreamingApi } from 'hono/streaming';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type {
+  DeleteSampleRequest,
   EngineAck,
   ErrorResponse,
   FileResponse,
   PlayCommand,
   PlayRequest,
+  ProjectTreeResponse,
+  SampleInfo,
   SampleMap,
+  SampleScope,
   SaveRequest,
   SaveResponse,
+  SaveSampleResponse,
   StopCommand,
   StudioEventName,
   StudioStatus,
+  UpdateSampleMetadataRequest,
 } from '../shared/protocol.ts';
+import { parseSampleYaml, serializeSampleYaml } from '../shared/sampleMetadata.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..', '..');
@@ -81,6 +88,62 @@ async function scanSampleDir(dir: string, urlPrefix: string, map: SampleMap): Pr
       }
     }
   }
+}
+
+/** Scans a samples directory and returns `SampleInfo[]` enriched with `.yaml` metadata. */
+async function listSampleInfos(dir: string, urlPrefix: string, scope: SampleScope): Promise<SampleInfo[]> {
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const infos: Array<SampleInfo & { mtimeMs: number }> = [];
+  for (const entry of entries) {
+    if (entry.name.startsWith('.') || !entry.isFile()) continue;
+    const ext = path.extname(entry.name).toLowerCase();
+    if (!AUDIO_EXTS.has(ext)) continue;
+
+    const id = path.basename(entry.name, ext);
+    const audioPath = path.join(dir, entry.name);
+    const yamlPath = path.join(dir, `${id}.yaml`);
+    let name = id;
+    let description = '';
+    let hasMetadata = false;
+    let mtimeMs = 0;
+
+    try {
+      const stat = await fs.stat(audioPath);
+      mtimeMs = stat.mtimeMs;
+    } catch {
+      // Ignore stat errors
+    }
+
+    try {
+      const yamlContent = await fs.readFile(yamlPath, 'utf8');
+      const parsed = parseSampleYaml(yamlContent, id);
+      name = parsed.name || id;
+      description = parsed.description;
+      hasMetadata = true;
+    } catch {
+      // No .yaml sidecar yet
+    }
+
+    infos.push({
+      id,
+      scope,
+      url: `/samples/${urlPrefix}${encodeURIComponent(entry.name)}`,
+      name,
+      description,
+      hasMetadata,
+      mtimeMs,
+    });
+  }
+
+  return infos
+    .sort((a, b) => b.mtimeMs - a.mtimeMs || a.id.localeCompare(b.id))
+    .map(({ mtimeMs: _mtimeMs, ...info }) => info);
 }
 
 /**
@@ -240,6 +303,156 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
     } catch {
       return c.text('Not found', 404);
     }
+  });
+
+  app.post('/samples/record', async (c) => {
+    const formData = await c.req.formData();
+    const audio = formData.get('audio');
+    const rawName = String(formData.get('name') ?? '').trim();
+    const friendlyName = String(formData.get('friendlyName') ?? rawName).trim();
+    const description = String(formData.get('description') ?? '').trim();
+    const rawScope = String(formData.get('scope') ?? 'project');
+
+    if (!(audio instanceof File) || audio.size === 0) {
+      return c.json<ErrorResponse>({ ok: false, error: 'Missing recorded audio file' }, 400);
+    }
+
+    const sanitizedName = rawName
+      .replace(/\.wav$/i, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+    if (!sanitizedName) {
+      return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample name' }, 400);
+    }
+
+    const project = resolveActiveProjectSamples(state.activeFile);
+    const scope: SampleScope = rawScope === 'project' && project ? 'project' : 'shared';
+    const targetDir = scope === 'project' && project ? project.dir : samplesDir;
+    const targetFile = path.resolve(targetDir, `${sanitizedName}.wav`);
+    const metadataFile = path.resolve(targetDir, `${sanitizedName}.yaml`);
+
+    if (!targetFile.startsWith(targetDir + path.sep)) {
+      return c.json<ErrorResponse>({ ok: false, error: 'Refusing to write outside samples directory' }, 403);
+    }
+
+    await fs.mkdir(targetDir, { recursive: true });
+    const bytes = new Uint8Array(await audio.arrayBuffer());
+    await fs.writeFile(targetFile, bytes);
+    await fs.writeFile(
+      metadataFile,
+      serializeSampleYaml({ name: friendlyName || sanitizedName, description }),
+      'utf8',
+    );
+
+    return c.json<SaveSampleResponse>({
+      ok: true,
+      name: sanitizedName,
+      file: targetFile,
+      scope,
+    });
+  });
+
+  app.post('/samples/metadata', async (c) => {
+    const body = await c.req.json<UpdateSampleMetadataRequest>();
+    const sanitizedId = String(body.id ?? '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, '');
+    if (!sanitizedId) {
+      return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample id' }, 400);
+    }
+
+    const project = resolveActiveProjectSamples(state.activeFile);
+    const scope: SampleScope = body.scope === 'project' && project ? 'project' : 'shared';
+    const targetDir = scope === 'project' && project ? project.dir : samplesDir;
+    const metadataFile = path.resolve(targetDir, `${sanitizedId}.yaml`);
+
+    if (!metadataFile.startsWith(targetDir + path.sep)) {
+      return c.json<ErrorResponse>({ ok: false, error: 'Refusing to write outside samples directory' }, 403);
+    }
+
+    await fs.mkdir(targetDir, { recursive: true });
+    await fs.writeFile(
+      metadataFile,
+      serializeSampleYaml({
+        name: String(body.name ?? '').trim() || sanitizedId,
+        description: String(body.description ?? '').trim(),
+      }),
+      'utf8',
+    );
+
+    return c.json({ ok: true });
+  });
+
+  app.post('/samples/delete', async (c) => {
+    const body = await c.req.json<DeleteSampleRequest>();
+    const sanitizedId = String(body.id ?? '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, '');
+    if (!sanitizedId) {
+      return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample id' }, 400);
+    }
+
+    const project = resolveActiveProjectSamples(state.activeFile);
+    const scope: SampleScope = body.scope === 'project' && project ? 'project' : 'shared';
+    const targetDir = scope === 'project' && project ? project.dir : samplesDir;
+
+    let entries;
+    try {
+      entries = await fs.readdir(targetDir, { withFileTypes: true });
+    } catch {
+      return c.json<ErrorResponse>({ ok: false, error: 'Samples directory not found' }, 404);
+    }
+
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const ext = path.extname(entry.name).toLowerCase();
+      const base = path.basename(entry.name, ext);
+      if (base === sanitizedId && (AUDIO_EXTS.has(ext) || ext === '.yaml')) {
+        const filePath = path.resolve(targetDir, entry.name);
+        if (filePath.startsWith(targetDir + path.sep)) {
+          await fs.unlink(filePath).catch(() => {});
+        }
+      }
+    }
+
+    return c.json({ ok: true });
+  });
+
+  app.get('/project', async (c) => {
+    const project = resolveActiveProjectSamples(state.activeFile);
+    const tracks: Array<{ name: string; file: string }> = [];
+
+    if (project) {
+      const projectRoot = path.join(projectsDir, project.projectName);
+      try {
+        const entries = await fs.readdir(projectRoot, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.isFile() && entry.name.endsWith('.strudel')) {
+            tracks.push({ name: entry.name, file: path.join(projectRoot, entry.name) });
+          }
+        }
+        tracks.sort((a, b) => a.name.localeCompare(b.name));
+      } catch {
+        // Ignore if project directory is missing
+      }
+    }
+
+    const [projectSamples, sharedSamples] = await Promise.all([
+      project
+        ? listSampleInfos(project.dir, `__project/${project.projectName}/`, 'project')
+        : Promise.resolve([]),
+      listSampleInfos(samplesDir, '', 'shared'),
+    ]);
+
+    return c.json<ProjectTreeResponse>({
+      ok: true,
+      projectName: project?.projectName ?? null,
+      tracks,
+      projectSamples,
+      sharedSamples,
+    });
   });
 
   app.get('/events', (c) =>

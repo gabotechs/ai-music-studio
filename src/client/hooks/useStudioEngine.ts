@@ -11,6 +11,7 @@ import {
   ensureAudio,
   getAudioState,
   playPatch,
+  refreshLocalSamples,
   stopPlayback,
 } from '../lib/strudel';
 import type { PlayCommand, StopCommand } from '../../shared/protocol';
@@ -27,6 +28,8 @@ export interface StudioEngineState {
   handleSave: (code: string) => Promise<void>;
   handleEvaluate: (code: string) => Promise<void>;
   handleStop: () => Promise<void>;
+  handleOpenFile: (filePath: string) => Promise<void>;
+  handleRefreshSamples: () => Promise<string[]>;
   handleEditorChange: (value: string) => void;
 }
 
@@ -206,6 +209,32 @@ export function useStudioEngine(
     await sendAck({ id: 'ui-stop', ok: true, audioState: state, playing: false });
   }
 
+  async function handleOpenFile(filePath: string) {
+    const data = await fetchTrackFile(filePath);
+    if (!data) return;
+    activeFileRef.current = data.file;
+    setActiveFile(data.file);
+    savedCodeRef.current = data.code;
+    editorRef.current?.setValue(data.code, { clearHistory: true });
+    editorRef.current?.setError(null);
+    setDirty(false);
+    window.history.replaceState(null, '', `/?file=${encodeURIComponent(data.file)}`);
+    await handleRefreshSamples();
+  }
+
+  async function handleRefreshSamples() {
+    const samples = await refreshLocalSamples();
+    setLocalSamples(samples);
+    await sendAck({
+      id: 'ui-samples',
+      ok: true,
+      audioState: getAudioState(),
+      playing: status === 'playing',
+      localSamples: samples,
+    });
+    return samples;
+  }
+
   function handleEditorChange(value: string) {
     setDirty(value !== savedCodeRef.current);
   }
@@ -220,6 +249,8 @@ export function useStudioEngine(
     handleSave,
     handleEvaluate,
     handleStop,
+    handleOpenFile,
+    handleRefreshSamples,
     handleEditorChange,
   };
 }

@@ -13,24 +13,27 @@ import {
   Play,
   RefreshCw,
   Square,
+  Trash2,
   X,
 } from 'lucide-react';
 import type { ProjectTreeResponse, SampleInfo } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
-import { fetchProjectTree, updateSampleMetadata } from '../lib/api';
+import { deleteSample, fetchProjectTree, updateSampleMetadata } from '../lib/api';
 
 interface SampleRowProps {
   sample: SampleInfo;
   isPlaying: boolean;
   onTogglePlay: (sample: SampleInfo) => void;
+  onDelete: (sample: SampleInfo) => Promise<void>;
   onUpdated: () => Promise<void>;
 }
 
-function SampleRow({ sample, isPlaying, onTogglePlay, onUpdated }: SampleRowProps) {
+function SampleRow({ sample, isPlaying, onTogglePlay, onDelete, onUpdated }: SampleRowProps) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(sample.name);
   const [description, setDescription] = useState(sample.description);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   async function handleSave() {
     setSaving(true);
@@ -70,18 +73,36 @@ function SampleRow({ sample, isPlaying, onTogglePlay, onUpdated }: SampleRowProp
           </div>
         </div>
         {!editing && (
-          <button
-            type="button"
-            onClick={() => {
-              setName(sample.name);
-              setDescription(sample.description);
-              setEditing(true);
-            }}
-            title="Edit sample metadata (.yaml)"
-            className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
-          >
-            <Pencil className="h-3 w-3" />
-          </button>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setName(sample.name);
+                setDescription(sample.description);
+                setEditing(true);
+              }}
+              title="Edit sample metadata (.yaml)"
+              className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+            >
+              <Pencil className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={async () => {
+                setDeleting(true);
+                try {
+                  await onDelete(sample);
+                } finally {
+                  setDeleting(false);
+                }
+              }}
+              title={`Delete ${sample.name}`}
+              className="rounded p-1 text-zinc-500 hover:bg-rose-500/20 hover:text-rose-300 disabled:opacity-40"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
         )}
       </div>
 
@@ -132,7 +153,7 @@ function SampleRow({ sample, isPlaying, onTogglePlay, onUpdated }: SampleRowProp
 
 /** Renders the collapsible left project explorer pane. */
 export function ProjectSidebar() {
-  const { activeFile, localSamples, handleOpenFile } = useStudio();
+  const { activeFile, localSamples, handleOpenFile, handleRefreshSamples } = useStudio();
   const [tree, setTree] = useState<ProjectTreeResponse | null>(null);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -168,6 +189,18 @@ export function ProjectSidebar() {
     audio.onended = () => setPlayingKey(null);
     audio.onerror = () => setPlayingKey(null);
     void audio.play();
+  }
+
+  async function handleDeleteSample(sample: SampleInfo) {
+    const key = `${sample.scope}:${sample.id}`;
+    if (playingKey === key) {
+      audioRef.current?.pause();
+      audioRef.current = null;
+      setPlayingKey(null);
+    }
+    await deleteSample({ scope: sample.scope, id: sample.id });
+    await handleRefreshSamples();
+    await reloadTree();
   }
 
   return (
@@ -229,6 +262,7 @@ export function ProjectSidebar() {
               sample={sample}
               isPlaying={playingKey === `project:${sample.id}`}
               onTogglePlay={handleTogglePlay}
+              onDelete={handleDeleteSample}
               onUpdated={reloadTree}
             />
           ))
@@ -250,6 +284,7 @@ export function ProjectSidebar() {
               sample={sample}
               isPlaying={playingKey === `shared:${sample.id}`}
               onTogglePlay={handleTogglePlay}
+              onDelete={handleDeleteSample}
               onUpdated={reloadTree}
             />
           ))}

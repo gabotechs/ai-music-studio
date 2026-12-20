@@ -1,14 +1,74 @@
 /**
  * Top studio header bar showing transport status, Web Audio state,
- * and playback/unlock controls.
+ * one-click microphone sample recording, and playback/unlock controls.
  */
-import { Disc3, Play, Save, Square, Volume2, VolumeX } from 'lucide-react';
+import { useState } from 'react';
+import { Disc3, Mic, Play, Save, Square, Volume2, VolumeX } from 'lucide-react';
+import type { SampleScope } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
+import { useAudioRecorder } from '../hooks/useAudioRecorder';
+import { uploadRecordedSample } from '../lib/api';
 
-/** Renders the studio monitor header with status badges and transport buttons. */
+function formatElapsed(ms: number): string {
+  const totalSec = ms / 1000;
+  const mins = Math.floor(totalSec / 60);
+  const secs = (totalSec % 60).toFixed(1).padStart(4, '0');
+  return `${String(mins).padStart(2, '0')}:${secs}`;
+}
+
+function nextRecordingName(existingSamples: string[]): string {
+  const existing = new Set(existingSamples);
+  let idx = 1;
+  while (existing.has(`rec-${idx}`)) {
+    idx++;
+  }
+  return `rec-${idx}`;
+}
+
+/** Renders the studio monitor header with status badges, one-click recorder, and transport buttons. */
 export function StudioHeader() {
-  const { status, audioState, dirty, handleUnlock, saveCurrent, evaluateCurrent, handleStop } =
-    useStudio();
+  const {
+    status,
+    audioState,
+    activeFile,
+    localSamples,
+    dirty,
+    handleUnlock,
+    saveCurrent,
+    evaluateCurrent,
+    handleStop,
+    handleRefreshSamples,
+  } = useStudio();
+  const recorder = useAudioRecorder();
+  const [savingSample, setSavingSample] = useState(false);
+  const [recordError, setRecordError] = useState<string | null>(null);
+
+  async function handleToggleRecord() {
+    setRecordError(null);
+    if (recorder.state === 'idle') {
+      await recorder.startRecording();
+      return;
+    }
+    if (recorder.state === 'recording') {
+      const wavBlob = await recorder.stopRecording();
+      if (!wavBlob) return;
+
+      setSavingSample(true);
+      try {
+        const hasProject = Boolean(activeFile && activeFile.includes('/projects/'));
+        const scope: SampleScope = hasProject ? 'project' : 'shared';
+        const name = nextRecordingName(localSamples);
+        await uploadRecordedSample(wavBlob, name, scope, name, '');
+        await handleRefreshSamples();
+      } catch (err) {
+        setRecordError(err instanceof Error ? err.message : 'Failed to save recording');
+      } finally {
+        setSavingSample(false);
+      }
+    }
+  }
+
+  const displayError = recorder.error || recordError;
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900/80 px-4 py-3">
@@ -38,6 +98,51 @@ export function StudioHeader() {
       </div>
 
       <div className="flex items-center gap-2">
+        {displayError && (
+          <span className="text-xs text-rose-400" title={displayError}>
+            {displayError}
+          </span>
+        )}
+        {recorder.state === 'recording' && (
+          <div
+            aria-label="Microphone input level"
+            className="h-2 w-20 overflow-hidden rounded-full bg-zinc-800"
+          >
+            <div
+              className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-[width] duration-75"
+              style={{ width: `${Math.round(recorder.level * 100)}%` }}
+            />
+          </div>
+        )}
+        <button
+          type="button"
+          disabled={recorder.state === 'processing' || savingSample}
+          onClick={() => void handleToggleRecord()}
+          aria-pressed={recorder.state === 'recording'}
+          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium disabled:opacity-50 ${
+            recorder.state === 'recording'
+              ? 'bg-rose-600 text-white hover:bg-rose-500'
+              : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+          }`}
+        >
+          {recorder.state === 'recording' ? (
+            <>
+              <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+              <span className="font-mono">{formatElapsed(recorder.elapsedMs)}</span>
+            </>
+          ) : recorder.state === 'processing' || savingSample ? (
+            <>
+              <Mic className="h-3 w-3" />
+              Saving...
+            </>
+          ) : (
+            <>
+              <Mic className="h-3 w-3 text-rose-400" />
+              Record
+            </>
+          )}
+        </button>
+
         {audioState !== 'running' && (
           <button
             onClick={handleUnlock}
