@@ -34,13 +34,18 @@ export function parseSampleYaml(content: string, fallbackName = ''): SampleMetad
       if (!entry || typeof entry !== 'object') continue;
       const rec = entry as Record<string, unknown>;
       if (typeof rec.version === 'number' && Number.isInteger(rec.version) && rec.version >= 1) {
+        const descriptionVal =
+          typeof rec.description === 'string'
+            ? rec.description.trim()
+            : typeof rec.note === 'string'
+              ? rec.note.trim()
+              : '';
         const item: SampleVersionEntry = {
           version: rec.version,
           createdAt: typeof rec.createdAt === 'string' ? rec.createdAt : '',
+          description: descriptionVal,
+          path: typeof rec.path === 'string' ? rec.path.trim() : '',
         };
-        if (typeof rec.note === 'string' && rec.note.trim()) {
-          item.note = rec.note.trim();
-        }
         versions.push(item);
       }
     }
@@ -65,7 +70,8 @@ export function serializeSampleYaml(meta: SampleMetadata): string {
     out.versions = meta.versions.map((v) => ({
       version: v.version,
       createdAt: v.createdAt,
-      ...(v.note ? { note: v.note.trim() } : {}),
+      description: v.description.trim(),
+      path: v.path.trim(),
     }));
   }
   return stringify(out);

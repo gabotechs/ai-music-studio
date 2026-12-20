@@ -8,6 +8,7 @@
  */
 import fs from 'node:fs/promises';
 import { watch, type FSWatcher } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
@@ -36,7 +37,13 @@ import type {
   StudioStatus,
   UpdateSampleMetadataRequest,
 } from '../shared/protocol.ts';
-import { parseSampleYaml, serializeSampleYaml } from '../shared/sampleMetadata.ts';
+import { parseSampleYaml } from '../shared/sampleMetadata.ts';
+import {
+  deleteSample as deleteStoredSample,
+  initSample,
+  sanitizeSampleId,
+  updateSampleMetadata as updateStoredSampleMetadata,
+} from './sampleStore.ts';
 import { getProjectsDir, getStudioHomeDir } from './paths.ts';
 import { createProject, listProjects, ProjectError } from './projects.ts';
 
@@ -79,7 +86,7 @@ function resolveActiveProjectSamples(activeFile: string | null): { projectName: 
   return { projectName, dir: path.join(projectsDir, projectName, 'samples') };
 }
 
-/** Scans a single samples directory (flat files + 1-level kit folders) into `map`. */
+/** Scans a single samples directory (flat files + versioned `.yaml` + 1-level kit folders) into `map`. */
 async function scanSampleDir(dir: string, urlPrefix: string, map: SampleMap): Promise<void> {
   let entries;
   try {
@@ -88,12 +95,42 @@ async function scanSampleDir(dir: string, urlPrefix: string, map: SampleMap): Pr
     return;
   }
 
+  const claimedFiles = new Set<string>();
+
+  // 1. Register versioned samples from `<id>.yaml` first so Strudel loads the active version's `.wav`.
+  for (const entry of entries) {
+    if (entry.name.startsWith('.') || !entry.isFile()) continue;
+    if (path.extname(entry.name).toLowerCase() !== '.yaml') continue;
+    const id = path.basename(entry.name, '.yaml');
+    try {
+      const parsed = parseSampleYaml(await fs.readFile(path.join(dir, entry.name), 'utf8'), id);
+      if (parsed.versions && parsed.versions.length > 0) {
+        for (const v of parsed.versions) {
+          if (v.path) claimedFiles.add(v.path);
+        }
+        const active =
+          parsed.versions.find((v) => v.version === parsed.version) ??
+          parsed.versions[parsed.versions.length - 1];
+        if (active?.path) {
+          map[id] = `${urlPrefix}${active.path}`;
+        }
+      }
+    } catch {
+      // Ignore malformed yaml
+    }
+  }
+
+  // 2. Register remaining unversioned audio files and kit folders.
   for (const entry of entries) {
     if (entry.name.startsWith('.')) continue;
     if (entry.isFile()) {
+      if (claimedFiles.has(entry.name)) continue;
       const ext = path.extname(entry.name).toLowerCase();
       if (!AUDIO_EXTS.has(ext)) continue;
-      map[path.basename(entry.name, ext)] = `${urlPrefix}${entry.name}`;
+      const id = path.basename(entry.name, ext);
+      if (!(id in map)) {
+        map[id] = `${urlPrefix}${entry.name}`;
+      }
     } else if (entry.isDirectory()) {
       const files = (await fs.readdir(path.join(dir, entry.name)))
         .filter((f) => !f.startsWith('.') && AUDIO_EXTS.has(path.extname(f).toLowerCase()))
@@ -115,12 +152,60 @@ async function listSampleInfos(dir: string, urlPrefix: string, scope: SampleScop
   }
 
   const infos: Array<SampleInfo & { mtimeMs: number }> = [];
+  const claimedFiles = new Set<string>();
+  const seenIds = new Set<string>();
+
+  // 1. Versioned samples declared via `<id>.yaml`
   for (const entry of entries) {
     if (entry.name.startsWith('.') || !entry.isFile()) continue;
+    if (path.extname(entry.name).toLowerCase() !== '.yaml') continue;
+    const id = path.basename(entry.name, '.yaml');
+    try {
+      const parsed = parseSampleYaml(await fs.readFile(path.join(dir, entry.name), 'utf8'), id);
+      if (!parsed.versions || parsed.versions.length === 0) continue;
+      for (const v of parsed.versions) {
+        if (v.path) claimedFiles.add(v.path);
+      }
+      const active =
+        parsed.versions.find((v) => v.version === parsed.version) ??
+        parsed.versions[parsed.versions.length - 1];
+      if (!active?.path) continue;
+
+      let mtimeMs = 0;
+      try {
+        const stat = await fs.stat(path.resolve(dir, active.path));
+        mtimeMs = stat.mtimeMs;
+      } catch {
+        // Ignore stat errors
+      }
+
+      seenIds.add(id);
+      infos.push({
+        id,
+        scope,
+        url: `/samples/${urlPrefix}${encodeURIComponent(active.path)}`,
+        name: parsed.name || id,
+        description: parsed.description,
+        hasMetadata: true,
+        ...(parsed.version !== undefined ? { version: parsed.version } : {}),
+        versions: parsed.versions,
+        mtimeMs,
+      });
+    } catch {
+      // Ignore malformed yaml
+    }
+  }
+
+  // 2. Unversioned audio files
+  for (const entry of entries) {
+    if (entry.name.startsWith('.') || !entry.isFile()) continue;
+    if (claimedFiles.has(entry.name)) continue;
     const ext = path.extname(entry.name).toLowerCase();
     if (!AUDIO_EXTS.has(ext)) continue;
 
     const id = path.basename(entry.name, ext);
+    if (seenIds.has(id)) continue;
+
     const audioPath = path.join(dir, entry.name);
     const yamlPath = path.join(dir, `${id}.yaml`);
     let name = id;
@@ -338,12 +423,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
       return c.json<ErrorResponse>({ ok: false, error: 'Missing recorded audio file' }, 400);
     }
 
-    const sanitizedName = rawName
-      .replace(/\.wav$/i, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-
+    const sanitizedName = sanitizeSampleId(rawName);
     if (!sanitizedName) {
       return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample name' }, 400);
     }
@@ -351,47 +431,34 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
     const project = resolveActiveProjectSamples(state.activeFile);
     const scope: SampleScope = rawScope === 'project' && project ? 'project' : 'shared';
     const targetDir = scope === 'project' && project ? project.dir : samplesDir;
-    const targetFile = path.resolve(targetDir, `${sanitizedName}.wav`);
-    const metadataFile = path.resolve(targetDir, `${sanitizedName}.yaml`);
 
-    if (!targetFile.startsWith(targetDir + path.sep)) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Refusing to write outside samples directory' }, 403);
-    }
-
-    await fs.mkdir(targetDir, { recursive: true });
     const bytes = new Uint8Array(await audio.arrayBuffer());
-    await fs.writeFile(targetFile, bytes);
-
-    // Save immutable v1 snapshot in .versions/<id>/v1.wav so edits can always be undone.
-    const versionDir = path.join(targetDir, '.versions', sanitizedName);
-    await fs.mkdir(versionDir, { recursive: true });
-    await fs.writeFile(path.join(versionDir, 'v1.wav'), bytes);
-
-    const createdAt = new Date().toISOString();
-    await fs.writeFile(
-      metadataFile,
-      serializeSampleYaml({
-        name: friendlyName || sanitizedName,
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-music-studio-upload-'));
+    const tmpWav = path.join(tmpDir, `${sanitizedName}.wav`);
+    try {
+      await fs.writeFile(tmpWav, bytes);
+      const res = await initSample({
+        samplesDir: targetDir,
+        name: sanitizedName,
+        wavPath: tmpWav,
+        displayName: friendlyName || sanitizedName,
         description,
-        version: 1,
-        versions: [{ version: 1, createdAt, note: 'Original recording' }],
-      }),
-      'utf8',
-    );
-
-    return c.json<SaveSampleResponse>({
-      ok: true,
-      name: sanitizedName,
-      file: targetFile,
-      scope,
-    });
+        revisionDescription: 'Original recording',
+      });
+      return c.json<SaveSampleResponse>({
+        ok: true,
+        name: res.id,
+        file: res.file,
+        scope,
+      });
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+    }
   });
 
   app.post('/samples/metadata', async (c) => {
     const body = await c.req.json<UpdateSampleMetadataRequest>();
-    const sanitizedId = String(body.id ?? '')
-      .trim()
-      .replace(/[^a-zA-Z0-9_-]+/g, '');
+    const sanitizedId = sanitizeSampleId(String(body.id ?? ''));
     if (!sanitizedId) {
       return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample id' }, 400);
     }
@@ -399,42 +466,20 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
     const project = resolveActiveProjectSamples(state.activeFile);
     const scope: SampleScope = body.scope === 'project' && project ? 'project' : 'shared';
     const targetDir = scope === 'project' && project ? project.dir : samplesDir;
-    const metadataFile = path.resolve(targetDir, `${sanitizedId}.yaml`);
 
-    if (!metadataFile.startsWith(targetDir + path.sep)) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Refusing to write outside samples directory' }, 403);
-    }
-
-    await fs.mkdir(targetDir, { recursive: true });
-    let existingVersion: number | undefined;
-    let existingVersions: ReturnType<typeof parseSampleYaml>['versions'];
-    try {
-      const existing = parseSampleYaml(await fs.readFile(metadataFile, 'utf8'), sanitizedId);
-      existingVersion = existing.version;
-      existingVersions = existing.versions;
-    } catch {
-      // No existing .yaml sidecar
-    }
-
-    await fs.writeFile(
-      metadataFile,
-      serializeSampleYaml({
-        name: String(body.name ?? '').trim() || sanitizedId,
-        description: String(body.description ?? '').trim(),
-        ...(existingVersion !== undefined ? { version: existingVersion } : {}),
-        ...(existingVersions !== undefined ? { versions: existingVersions } : {}),
-      }),
-      'utf8',
-    );
+    await updateStoredSampleMetadata({
+      samplesDir: targetDir,
+      id: sanitizedId,
+      name: String(body.name ?? '').trim() || sanitizedId,
+      description: String(body.description ?? '').trim(),
+    });
 
     return c.json({ ok: true });
   });
 
   app.post('/samples/delete', async (c) => {
     const body = await c.req.json<DeleteSampleRequest>();
-    const sanitizedId = String(body.id ?? '')
-      .trim()
-      .replace(/[^a-zA-Z0-9_-]+/g, '');
+    const sanitizedId = sanitizeSampleId(String(body.id ?? ''));
     if (!sanitizedId) {
       return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample id' }, 400);
     }
@@ -443,24 +488,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
     const scope: SampleScope = body.scope === 'project' && project ? 'project' : 'shared';
     const targetDir = scope === 'project' && project ? project.dir : samplesDir;
 
-    let entries;
-    try {
-      entries = await fs.readdir(targetDir, { withFileTypes: true });
-    } catch {
-      return c.json<ErrorResponse>({ ok: false, error: 'Samples directory not found' }, 404);
-    }
-
-    for (const entry of entries) {
-      if (!entry.isFile()) continue;
-      const ext = path.extname(entry.name).toLowerCase();
-      const base = path.basename(entry.name, ext);
-      if (base === sanitizedId && (AUDIO_EXTS.has(ext) || ext === '.yaml')) {
-        const filePath = path.resolve(targetDir, entry.name);
-        if (filePath.startsWith(targetDir + path.sep)) {
-          await fs.unlink(filePath).catch(() => {});
-        }
-      }
-    }
+    await deleteStoredSample(targetDir, sanitizedId);
 
     return c.json({ ok: true });
   });

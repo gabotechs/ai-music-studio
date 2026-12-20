@@ -1,21 +1,23 @@
 #!/usr/bin/env node
 /**
- * CLI controller for the AI Music Studio local Strudel runtime.
- *
- * Commands:
- *   new <name>   Scaffold a new song project under `projects/<name>/`.
- *   play <path>  Start the studio (1:1 server + browser) and play a track.
- *   stop         Silence playback (`hush()`).
- *   status       Query connection, playback, and Web Audio state.
+ * CLI controller for the AI Music Studio local Strudel runtime and sample
+ * version management, built with Commander.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { Command } from 'commander';
 import { createStudioServer } from './server.ts';
-import { getProjectsDir } from './paths.ts';
+import { getProjectsDir, getSamplesDir } from './paths.ts';
 import { createProject } from './projects.ts';
-import type { PlayRequest, StudioStatus } from '../shared/protocol.ts';
+import {
+  amendSample,
+  commitSample,
+  deleteSample,
+  initSample,
+} from './sampleStore.ts';
+import type { StudioStatus } from '../shared/protocol.ts';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.STRUDEL_PORT || 4322);
@@ -54,6 +56,12 @@ async function resolveTrackPath(input: string): Promise<string> {
   return absPath;
 }
 
+function resolveSamplesTargetDir(opts: { dir?: string; project?: string }): string {
+  if (opts.dir) return path.resolve(opts.dir);
+  if (opts.project) return path.join(getProjectsDir(), opts.project, 'samples');
+  return getSamplesDir();
+}
+
 async function waitForConnection(timeoutMs = 15000): Promise<StudioStatus> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -67,13 +75,7 @@ async function waitForConnection(timeoutMs = 15000): Promise<StudioStatus> {
   throw new Error('Timed out waiting for browser engine to connect.');
 }
 
-async function cmdPlay(args: string[]) {
-  const file = args[0];
-  if (!file) {
-    console.error('Usage: npm run studio:play -- <track.strudel | projects/<name>>');
-    process.exit(1);
-  }
-
+async function cmdPlay(file: string) {
   const absPath = await resolveTrackPath(file);
   const chromePath = await findChrome();
   const profileDir = path.join(os.tmpdir(), 'ai-music-studio-chrome-profile');
@@ -119,40 +121,133 @@ async function cmdPlay(args: string[]) {
   console.log(`Watching ${absPath} for changes... (Ctrl+C or close window to stop)`);
 }
 
-async function cmdNew(args: string[]) {
-  const rawName = args[0];
-  if (!rawName) {
-    console.error('Usage: npm run studio:new -- <project-name>');
-    process.exit(1);
-  }
-  const projectsDir = getProjectsDir();
-  const project = await createProject(projectsDir, rawName);
-  console.log(`Created project: ${path.join(projectsDir, project.name)}`);
-  console.log(`Next: npm run studio:play -- ${project.name}`);
-}
+const program = new Command();
 
-async function cmdStop() {
-  const res = await fetch(`${BASE_URL}/stop`, { method: 'POST' });
-  console.log(JSON.stringify(await res.json(), null, 2));
-  if (!res.ok) process.exit(1);
-}
+program
+  .name('ai-music-studio')
+  .description('CLI for AI Music Studio playback, projects, and sample versioning')
+  .version('0.1.0');
 
-async function cmdStatus() {
-  const res = await fetch(`${BASE_URL}/status`);
-  console.log(JSON.stringify(await res.json(), null, 2));
-}
+program
+  .command('new <name>')
+  .description('Scaffold a new song project under the studio projects directory')
+  .action(async (rawName: string) => {
+    const projectsDir = getProjectsDir();
+    const project = await createProject(projectsDir, rawName);
+    console.log(`Created project: ${path.join(projectsDir, project.name)}`);
+    console.log(`Next: npm run studio:play -- ${project.name}`);
+  });
 
-const [cmd, ...rest] = process.argv.slice(2);
-try {
-  if (cmd === 'new') await cmdNew(rest);
-  else if (cmd === 'play') await cmdPlay(rest);
-  else if (cmd === 'stop') await cmdStop();
-  else if (cmd === 'status') await cmdStatus();
-  else {
-    console.error('Usage: tsx src/server/cli.ts <new <name> | play <path> | stop | status>');
-    process.exit(1);
-  }
-} catch (err) {
+program
+  .command('play <path>')
+  .description('Start the studio (1:1 server + browser) and load a track')
+  .action(async (file: string) => {
+    await cmdPlay(file);
+  });
+
+program
+  .command('stop')
+  .description('Silence playback (hush())')
+  .action(async () => {
+    const res = await fetch(`${BASE_URL}/stop`, { method: 'POST' });
+    console.log(JSON.stringify(await res.json(), null, 2));
+    if (!res.ok) process.exit(1);
+  });
+
+program
+  .command('status')
+  .description('Query connection, playback, and Web Audio state')
+  .action(async () => {
+    const res = await fetch(`${BASE_URL}/status`);
+    console.log(JSON.stringify(await res.json(), null, 2));
+  });
+
+const sampleCmd = program
+  .command('sample')
+  .description('Manage versioned audio samples (.wav + .yaml)');
+
+sampleCmd
+  .command('init <name> <wavPath>')
+  .description('Initialize a new versioned sample (v1) from a .wav file')
+  .option('-d, --description <desc>', 'Sample description', '')
+  .option('-p, --project <project>', 'Target project name (uses <project>/samples)')
+  .option('--dir <dir>', 'Explicit samples directory path')
+  .action(
+    async (
+      name: string,
+      wavPath: string,
+      opts: { description?: string; project?: string; dir?: string },
+    ) => {
+      const samplesDir = resolveSamplesTargetDir(opts);
+      const res = await initSample({
+        samplesDir,
+        name,
+        wavPath,
+        description: opts.description,
+      });
+      console.log(JSON.stringify(res, null, 2));
+    },
+  );
+
+sampleCmd
+  .command('commit <name> <wavPath>')
+  .description('Commit a new revision (vN+1) to an existing sample')
+  .option('-d, --description <desc>', 'Revision description', '')
+  .option('-p, --project <project>', 'Target project name (uses <project>/samples)')
+  .option('--dir <dir>', 'Explicit samples directory path')
+  .action(
+    async (
+      name: string,
+      wavPath: string,
+      opts: { description?: string; project?: string; dir?: string },
+    ) => {
+      const samplesDir = resolveSamplesTargetDir(opts);
+      const res = await commitSample({
+        samplesDir,
+        name,
+        wavPath,
+        description: opts.description,
+      });
+      console.log(JSON.stringify(res, null, 2));
+    },
+  );
+
+sampleCmd
+  .command('amend <name> <wavPath>')
+  .alias('ammend')
+  .description('Overwrite the latest revision of an existing sample')
+  .option('-d, --description <desc>', 'Updated revision description')
+  .option('-p, --project <project>', 'Target project name (uses <project>/samples)')
+  .option('--dir <dir>', 'Explicit samples directory path')
+  .action(
+    async (
+      name: string,
+      wavPath: string,
+      opts: { description?: string; project?: string; dir?: string },
+    ) => {
+      const samplesDir = resolveSamplesTargetDir(opts);
+      const res = await amendSample({
+        samplesDir,
+        name,
+        wavPath,
+        description: opts.description,
+      });
+      console.log(JSON.stringify(res, null, 2));
+    },
+  );
+
+sampleCmd
+  .command('delete <name>')
+  .description('Delete a sample, its .yaml sidecar, and all versioned .wav files')
+  .option('-p, --project <project>', 'Target project name (uses <project>/samples)')
+  .option('--dir <dir>', 'Explicit samples directory path')
+  .action(async (name: string, opts: { project?: string; dir?: string }) => {
+    const samplesDir = resolveSamplesTargetDir(opts);
+    const res = await deleteSample(samplesDir, name);
+    console.log(JSON.stringify(res, null, 2));
+  });
+
+program.parseAsync(process.argv).catch((err) => {
   console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);
-}
+});

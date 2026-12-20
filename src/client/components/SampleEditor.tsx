@@ -20,11 +20,13 @@ interface SampleEditorProps {
 
 export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorProps) {
   const { handleRefreshSamples } = useStudio();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletingSample, setDeletingSample] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cacheBust, setCacheBust] = useState(() => Date.now());
 
   useEffect(() => {
+    setConfirmDelete(false);
     setError(null);
     setCacheBust(Date.now());
   }, [sample.id, sample.scope]);
@@ -79,7 +81,7 @@ export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorP
         <button
           type="button"
           disabled={deletingSample}
-          onClick={() => void handleDeleteSample()}
+          onClick={() => setConfirmDelete(true)}
           className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-40"
         >
           <Trash2 className="h-3.5 w-3.5" />
@@ -103,8 +105,59 @@ export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorP
           onSaved={refreshSampleFromServer}
           onError={setError}
         />
-        <SampleVersionTimeline version={sample.version} versions={sample.versions} />
+        <SampleVersionTimeline
+          sampleId={sample.id}
+          file={sample.file}
+          version={sample.version}
+          versions={sample.versions}
+        />
       </div>
+
+      {confirmDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-sample-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => {
+            if (!deletingSample) setConfirmDelete(false);
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900 p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="delete-sample-title" className="text-sm font-semibold text-zinc-100">
+              Delete sample?
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+              Are you sure you want to delete{' '}
+              <span className="font-medium text-zinc-200">{sample.name}</span> (
+              <code className="font-mono text-zinc-300">{sample.id}</code>)? This removes the
+              sample, its metadata, and all saved versions.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingSample}
+                onClick={() => setConfirmDelete(false)}
+                className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingSample}
+                onClick={() => void handleDeleteSample()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-40"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {deletingSample ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -43,3 +43,8 @@ export function getStudioHomeDir(options: PathEnv = {}): string {
 export function getProjectsDir(options: PathEnv = {}): string {
   return path.join(getStudioHomeDir(options), 'projects');
 }
+
+/** Returns the directory where shared studio samples are stored. */
+export function getSamplesDir(options: PathEnv = {}): string {
+  return path.join(getStudioHomeDir(options), 'samples');
+}

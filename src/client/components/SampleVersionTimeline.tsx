@@ -6,15 +6,22 @@ import { Clock } from 'lucide-react';
 import type { SampleVersionEntry } from '../../shared/protocol';
 
 export interface SampleVersionTimelineProps {
+  sampleId: string;
+  file: string;
   version?: number;
   versions?: SampleVersionEntry[];
 }
 
-export function SampleVersionTimeline({ version, versions }: SampleVersionTimelineProps) {
-  const entries =
-    versions && versions.length > 0
-      ? [...versions].sort((a, b) => b.version - a.version)
-      : [{ version: 1, createdAt: '', note: 'Current audio' }];
+export function SampleVersionTimeline({
+  sampleId,
+  file,
+  version,
+  versions,
+}: SampleVersionTimelineProps) {
+  const hasRealHistory = Boolean(versions && versions.length > 0);
+  const entries = hasRealHistory
+    ? [...versions!].sort((a, b) => b.version - a.version)
+    : [{ version: 1, createdAt: '', description: 'Current audio', path: file }];
   const currentVersion = version ?? entries[0]?.version ?? 1;
 
   return (
@@ -26,6 +33,7 @@ export function SampleVersionTimeline({ version, versions }: SampleVersionTimeli
       <div className="flex flex-col gap-2">
         {entries.map((entry) => {
           const isCurrent = entry.version === currentVersion;
+          const wavName = entry.path || file;
           return (
             <div
               key={entry.version}
@@ -36,20 +44,23 @@ export function SampleVersionTimeline({ version, versions }: SampleVersionTimeli
               }`}
             >
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-semibold">v{entry.version}</span>
                   {isCurrent && (
                     <span className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-[10px] font-medium text-emerald-200">
                       Current
                     </span>
                   )}
-                  {entry.note && <span className="truncate text-zinc-300">{entry.note}</span>}
+                  {entry.description && (
+                    <span className="truncate text-zinc-300">{entry.description}</span>
+                  )}
                 </div>
-                {entry.createdAt && (
-                  <div className="mt-0.5 text-[10px] text-zinc-500">
-                    {new Date(entry.createdAt).toLocaleString()}
-                  </div>
-                )}
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-zinc-500">
+                  <code className="font-mono text-zinc-400">{wavName}</code>
+                  {entry.createdAt && (
+                    <span>· {new Date(entry.createdAt).toLocaleString()}</span>
+                  )}
+                </div>
               </div>
             </div>
           );

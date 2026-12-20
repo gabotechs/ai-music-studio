@@ -9,8 +9,10 @@ export interface SampleVersionEntry {
   version: number;
   /** ISO-8601 timestamp when this version was created. */
   createdAt: string;
-  /** Optional short note describing how this version was created or edited. */
-  note?: string;
+  /** Revision-specific description of this version. */
+  description: string;
+  /** Path to this version's `.wav` file, relative to the `.yaml` sidecar. */
+  path: string;
 }
 
 /** Name of a Server-Sent Event pushed from the server to the browser on `GET /events`. */
