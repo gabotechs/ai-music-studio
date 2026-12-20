@@ -7,7 +7,7 @@
   "scripts": {
     "build": "vite build",
     "dev:ui": "vite",
-    "test": "tsx --test src/client/lib/diagnostics.test.ts",
+    "test": "tsx --test src/client/lib/diagnostics.test.ts src/client/lib/wav.test.ts src/shared/sampleMetadata.test.ts",
     "studio:new": "tsx src/server/cli.ts new",
     "studio:play": "tsx src/server/cli.ts play",
     "studio:stop": "tsx src/server/cli.ts stop",
@@ -27,7 +27,8 @@
     "jotai": "^3.1.0",
     "lucide-react": "^1.12.0",
     "react": "^19.2.5",
-    "react-dom": "^19.2.5"
+    "react-dom": "^19.2.5",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.2.2",
