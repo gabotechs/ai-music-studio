@@ -96,7 +96,7 @@ async function cmdPlay(args: string[]) {
       '--autoplay-policy=no-user-gesture-required',
       '--no-first-run',
       '--no-default-browser-check',
-      `--app=${BASE_URL}`,
+      `--app=${BASE_URL}/?file=${encodeURIComponent(absPath)}`,
       '--window-size=860,600',
     ],
     { stdio: 'ignore' },
@@ -107,15 +107,7 @@ async function cmdPlay(args: string[]) {
 
   const status = await waitForConnection();
   console.log(`Engine connected (audioState=${status.audioState})`);
-
-  const code = await fs.readFile(absPath, 'utf8');
-  const body: PlayRequest = { code, file: absPath };
-  const res = await fetch(`${BASE_URL}/play`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  console.log(`[${new Date().toLocaleTimeString()}]`, JSON.stringify(await res.json()));
+  console.log(`Loaded ${absPath} (press Play in the studio to start playback)`);
   console.log(`Watching ${absPath} for changes... (Ctrl+C or close window to stop)`);
 }
 
