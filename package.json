@@ -6,6 +6,8 @@
   "description": "AI-driven music studio powered by Strudel",
   "scripts": {
     "build": "vite build",
+    "dev": "tsx scripts/dev.ts",
+    "dev:server": "tsx watch src/server/dev.ts",
     "dev:ui": "vite",
     "test": "tsx --test src/client/lib/diagnostics.test.ts src/client/lib/wav.test.ts src/shared/sampleMetadata.test.ts",
     "studio:new": "tsx src/server/cli.ts new",
