@@ -3,13 +3,14 @@
  * Wraps the studio workspace in `StudioProvider` so child components can read
  * engine state and actions via `useStudio()`.
  */
-import {useAtomValue} from 'jotai';
+import {useAtom, useAtomValue} from 'jotai';
 import {ProjectSidebar} from './components/ProjectSidebar';
+import {SampleEditor} from './components/SampleEditor';
 import {StudioHeader} from './components/StudioHeader';
 import {TrackEditor} from './components/TrackEditor';
 import {StudioProvider, useStudio} from './context/StudioContext';
 import {useSaveShortcut} from './hooks/useSaveShortcut';
-import {vimModeAtom} from './state/editorAtoms';
+import {selectedSampleAtom, vimModeAtom} from './state/editorAtoms';
 
 function StudioWorkspace() {
     const {
@@ -22,6 +23,7 @@ function StudioWorkspace() {
         handleStop,
     } = useStudio();
     const vimMode = useAtomValue(vimModeAtom);
+    const [selectedSample, setSelectedSample] = useAtom(selectedSampleAtom);
 
     useSaveShortcut(saveCurrent);
 
@@ -41,7 +43,16 @@ function StudioWorkspace() {
                 <ProjectSidebar/>
 
                 <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                    <div className="min-h-0 flex-1">
+                    {selectedSample && (
+                        <div className="min-h-0 flex-1">
+                            <SampleEditor
+                                sample={selectedSample}
+                                onClose={() => setSelectedSample(null)}
+                                onSampleUpdated={setSelectedSample}
+                            />
+                        </div>
+                    )}
+                    <div className={selectedSample ? 'hidden' : 'min-h-0 flex-1'}>
                         <TrackEditor
                             ref={editorRef}
                             vimMode={vimMode}

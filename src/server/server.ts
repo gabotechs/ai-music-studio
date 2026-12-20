@@ -126,6 +126,8 @@ async function listSampleInfos(dir: string, urlPrefix: string, scope: SampleScop
     let name = id;
     let description = '';
     let hasMetadata = false;
+    let version: number | undefined;
+    let versions: ReturnType<typeof parseSampleYaml>['versions'];
     let mtimeMs = 0;
 
     try {
@@ -140,6 +142,8 @@ async function listSampleInfos(dir: string, urlPrefix: string, scope: SampleScop
       const parsed = parseSampleYaml(yamlContent, id);
       name = parsed.name || id;
       description = parsed.description;
+      version = parsed.version;
+      versions = parsed.versions;
       hasMetadata = true;
     } catch {
       // No .yaml sidecar yet
@@ -152,6 +156,8 @@ async function listSampleInfos(dir: string, urlPrefix: string, scope: SampleScop
       name,
       description,
       hasMetadata,
+      ...(version !== undefined ? { version } : {}),
+      ...(versions !== undefined ? { versions } : {}),
       mtimeMs,
     });
   }

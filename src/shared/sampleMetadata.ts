@@ -3,15 +3,7 @@
  * Keeps metadata human-readable and easy for AI agents to grep.
  */
 import { parse, stringify } from 'yaml';
-
-export interface SampleVersionEntry {
-  /** Monotonic version number (1 = original). */
-  version: number;
-  /** ISO-8601 timestamp when this version was created. */
-  createdAt: string;
-  /** Optional short note describing how this version was created or edited. */
-  note?: string;
-}
+import type { SampleVersionEntry } from './protocol';
 
 export interface SampleMetadata {
   /** Friendly human-readable name for the sample. */

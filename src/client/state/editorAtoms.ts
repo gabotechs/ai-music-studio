@@ -1,10 +1,15 @@
 /**
- * Persistent UI preferences stored in `localStorage` via Jotai.
+ * Persistent UI preferences and workspace view state via Jotai.
  */
+import { atom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
+import type { SampleInfo } from '../../shared/protocol';
 
 /** Whether Vim keybindings and motions are enabled in the code editor. */
 export const vimModeAtom = atomWithStorage('ai-music-studio:vim-mode', false);
 
 /** Width of the left project sidebar in pixels. */
 export const sidebarWidthAtom = atomWithStorage('ai-music-studio:sidebar-width', 256);
+
+/** Currently selected sample for the Sample Editor view, or `null` for the Track Editor. */
+export const selectedSampleAtom = atom<SampleInfo | null>(null);
