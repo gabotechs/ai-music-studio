@@ -81,6 +81,6 @@ python3 skills/verify-sample/verify.py projects/<song-slug>/samples/*.wav
    - **Clap / Snare**: Balanced `Mid` + `High` with a sharp transient (high crest factor).
    - If the spectrum doesn't match the intended sound, you may have cropped the wrong segment or over-filtered it.
 4. **Pitch (`Pitch` line)**:
-   - For tonal/melodic samples (`Confidence: HIGH (tonal)`), note the detected **MIDI note** and **`Strudel .transpose(...)`** value.
-   - Always apply `.transpose(36 - midi)` in Strudel (since `superdough` roots samples at `C2` = MIDI 36) so you never get 1–2 octave surprises.
-   - Record the root pitch in `<id>.yaml`'s `description` for future reference.
+   - For tonal/melodic samples (`Confidence: HIGH (tonal)`), check the detected **MIDI note** and **`Strudel .transpose(...)`** value.
+   - **Always pitch-tune the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) so `Strudel .transpose(+0)` before committing** — never rely on `.transpose(...)` in `.strudel`, because switching between sample versions in the UI will break tuning if versions don't share the same root pitch.
+   - Record the verified root pitch (`C2`) in `<id>.yaml`'s `description`.

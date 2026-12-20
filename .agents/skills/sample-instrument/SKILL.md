@@ -59,16 +59,24 @@ for i in peaks[:5]:
 "
 ```
 
-## 3. Calibrate to Strudel's `C2` (MIDI 36) Root
+## 3. Pitch-Calibrate the WAV Itself to Strudel's `C2` (MIDI 36) Root
 
-- `superdough` computes `transpose = midi - 36` (`note("c2")` = MIDI 36 plays at `1.0x` speed, where `A4 = 69`, `C4 = 60`, `C3 = 48`, `C2 = 36`).
-- Always use **`.transpose(36 - sampleMidi)`** — **not** `.add()`, which does not transpose note strings in Strudel.
-- Add `.cut(1)` (or a unique cut group per instrument) so overlapping notes don't bleed together.
+- `superdough` computes `transpose = midi - 36` (`note("c2")` = MIDI 36 = `65.41 Hz` plays at `1.0x` speed).
+- **Never compensate for an off-pitch sample using `.transpose(...)` in `.strudel`.** Doing so breaks sample version switching in the UI — if a user switches between `v1`, `v2`, and `v3`, any version with a different root pitch will play out of tune.
+- Instead, **always pitch-shift the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) at `44100 Hz` before committing** via `npm run studio -- sample commit`:
+
+```sh
+# Ratio = 65.40639 / detected_f0_hz  (e.g. for E4 = 329.63 Hz -> ratio = 0.19842)
+ffmpeg -y -i raw_hit.wav \
+  -af "asetrate=44100*<ratio>,aresample=44100,loudnorm=I=-14:TP=-1.5:LRA=11" \
+  -ar 44100 -ac 1 tuned_c2.wav
+```
+
+- Re-verify with `python3 .agents/skills/verify-sample/verify.py tuned_c2.wav` and confirm `Strudel .transpose(+0)` (`C2`, MIDI 36) before committing.
+- In `.strudel`, play the sample directly with `note(...)` and `.cut(1)` (no `.transpose(...)`):
 
 ```js
-// Example: sample rooted at G2 (MIDI 43) -> 36 - 43 = -7
-const instrument = note("<g2 f2 eb2 c2>")
-  .transpose(-7)
+const instrument = note("<b3 e4 d4 a3>")
   .s("<name>")
   .cut(1)
   .gain(0.6)

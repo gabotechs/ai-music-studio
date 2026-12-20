@@ -97,7 +97,7 @@ Deletes `<id>.yaml` and every `.wav` referenced in `versions`.
    Check `activeProject` and `projectsDir` in the JSON output.
 2. **Read the active version** from `<projectsDir>/<activeProject>/samples/<id>.yaml` (use the entry matching `version`).
 3. **Process into a temporary `.wav`** (never overwrite `<id>.vN.wav` in place).
-4. **Verify the processed `.wav`** (check duration, peak dBFS, pitch, no clipping/truncation).
+4. **Verify the processed `.wav`** (check duration, peak dBFS, pitch, no clipping/truncation). For melodic/tonal samples, **always tune the `.wav` itself to `C2` (MIDI 36, `65.41 Hz`)** before committing so every version plays in tune out of the box without `.transpose(...)` in `.strudel`.
 5. **Commit the new revision** via the CLI with a concise, informative `-d` description:
    ```sh
    npm run studio -- sample commit <id> /path/to/processed.wav -p <activeProject> -d "Trimmed silence, tuned to C4, normalized -1dBFS"
