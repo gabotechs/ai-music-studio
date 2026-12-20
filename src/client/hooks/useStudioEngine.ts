@@ -231,6 +231,8 @@ export function useStudioEngine(
   }
 
   async function handleOpenFile(filePath: string) {
+    if (filePath === activeFileRef.current) return;
+
     const wasPlaying = status === 'playing';
     if (wasPlaying) {
       const audio = stopPlayback();
