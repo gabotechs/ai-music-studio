@@ -1,0 +1,92 @@
+# AGENTS.md
+
+Guidance for AI agents working in the **ai-music-studio** repository.
+
+## Project Overview
+
+AI Music Studio is a local, Strudel-powered music studio combining:
+- A **Hono loopback server** (`src/server/server.ts`, default `http://127.0.0.1:4322`) that bridges the CLI, filesystem, sample library, and browser engine via HTTP JSON + Server-Sent Events (`GET /events`, `POST /ack`).
+- A **React + Vite studio UI** (`src/client/`) with CodeMirror 6 (`@strudel/web`, Tailwind CSS v4, Jotai state, waveform viewer, and sample editor/recorder).
+- A **CLI** (`src/server/cli.ts`) for scaffolding projects and controlling playback (`new`, `start`, `play`, `stop`, `status`).
+- **Agent skills** (`skills/*/SKILL.md`) for Strudel composition, audio fetching/chopping/recording, and sample verification.
+
+## Commands
+
+```sh
+# Development (runs Hono server via tsx watch + Vite UI on :5173)
+npm run dev
+npm run dev:server   # Hono API server only (127.0.0.1:4322)
+npm run dev:ui       # Vite dev server only (127.0.0.1:5173, proxies API to :4322)
+
+# Build & Typecheck
+npm run build        # Builds client bundle into dist/
+npx tsc --noEmit     # Typecheck all TypeScript files
+
+# Tests (Node built-in test runner via tsx)
+npm test
+
+# Studio CLI
+npm run studio:new -- <project-name>
+npm run studio:play -- <project-or-file>
+npm run studio:stop
+npm run studio:status
+```
+
+> **Note:** `npm test` explicitly lists each test file in `package.json`. When adding a new `*.test.ts` file, add it to the `test` script in `package.json`.
+
+## Repository Structure
+
+```
+src/
+├── client/
+│   ├── components/   # React UI (TrackEditor, SampleEditor, WaveformViewer, etc.)
+│   ├── context/      # StudioContext
+│   ├── hooks/        # useStudioEngine, useAudioRecorder, useSaveShortcut
+│   ├── lib/          # strudel.ts, api.ts, diagnostics.ts, wav.ts
+│   └── state/        # Jotai atoms (editorAtoms.ts)
+├── server/
+│   ├── server.ts     # Hono loopback server, SSE /events, sample & file endpoints
+│   ├── cli.ts        # Commander CLI + Chrome launcher
+│   ├── dev.ts        # Dev server entry point
+│   ├── paths.ts      # OS-aware studio home/projects/samples path resolution
+│   ├── projects.ts   # Project scaffolding and listing
+│   └── sampleStore.ts# Sample metadata (.yaml) and version history (.versions/)
+└── shared/
+    ├── protocol.ts       # Shared HTTP/SSE TypeScript interfaces
+    └── sampleMetadata.ts # YAML sidecar parser/serializer
+scripts/
+└── dev.ts            # Unified dev runner (server + Vite + Chrome)
+samples/              # Built-in shared audio samples (.wav + .yaml sidecars)
+skills/               # AI agent skills (SKILL.md + helper scripts)
+```
+
+## Data & Sample Paths
+
+User projects and user-level shared samples are stored **outside** the repository (see `src/server/paths.ts`):
+- Override with `AI_MUSIC_STUDIO_HOME`
+- macOS / default Linux: `~/.ai-music-studio/{projects,samples}`
+- Linux with XDG: `$XDG_DATA_HOME/ai-music-studio/{projects,samples}`
+- Windows: `%APPDATA%\ai-music-studio\{projects,samples}`
+
+Sample resolution merges built-in `samples/`, user shared samples, and active project `samples/` (project-local overrides shared). Each sample can have a `.yaml` sidecar (`name`, `description`, `version`, `versions`) and versioned `.wav` files managed by `src/server/sampleStore.ts`.
+
+## Skills
+
+Read the relevant skill before performing music production, sampling, or Strudel workflows:
+
+- **`skills/setup-strudel/SKILL.md`** — Set up and verify local Strudel playback, bootstrap a workstation, or diagnose silent playback.
+- **`skills/strudel-api/SKILL.md`** — Strudel live-coding API reference (mini-notation, synthesis, sampling, effects, modulation, pattern transforms, arrangement, and live-editing verification).
+- **`skills/basslines/SKILL.md`** — Write, layer, and mix basslines in Strudel and balance low-end gain against melodies.
+- **`skills/recreate-song/SKILL.md`** — Workflow for covering, transcribing, or recreating existing songs from verified scores/MIDI/tabs instead of guessing from memory.
+- **`skills/fetch-audio/SKILL.md`** — Search and download reference audio, stems, or sample packs from online sources as WAV using `yt-dlp`, `curl`, and `ffmpeg`.
+- **`skills/chop-audio/SKILL.md`** — Inspect, isolate, and chop audio files into local Strudel one-shots and multi-sample banks with `ffprobe` and `ffmpeg`.
+- **`skills/sample-instrument/SKILL.md`** — Extract a single one-shot WAV, measure its fundamental frequency, and pitch-calibrate it as a playable Strudel instrument.
+- **`skills/record-audio/SKILL.md`** — Guide the user to record live audio via the browser microphone recorder and prepare the resulting `.wav` + `.yaml` sidecars.
+- **`skills/verify-sample/SKILL.md`** — Verify edited/recorded `.wav` samples (volume, audibility, pitch) and manage `.versions/<id>/vN.wav` snapshots before destructive edits.
+
+## Conventions
+
+- **Module system & TypeScript:** Pure ESM (`"type": "module"`), `strict: true`, `moduleResolution: "bundler"`. Keep shared request/response and SSE types in `src/shared/protocol.ts`.
+- **Server:** Loopback-only (`127.0.0.1`, port `STRUDEL_PORT` or `4322`). Keep filesystem access restricted to allowed workspace/studio directories.
+- **Client:** React 19, Tailwind CSS v4, Jotai for editor state, CodeMirror 6 for `.strudel` editing. Do not bypass `src/client/lib/api.ts` for server calls.
+- **Testing:** Use `node:test` and `node:assert/strict` (run with `tsx --test`). Always run `npm test` and `npx tsc --noEmit` after making code changes.
