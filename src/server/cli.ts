@@ -62,6 +62,14 @@ function resolveSamplesTargetDir(opts: { dir?: string; project?: string }): stri
   return getSamplesDir();
 }
 
+async function notifySamplesChanged(): Promise<void> {
+  try {
+    await fetch(`${BASE_URL}/samples/notify`, { method: 'POST' });
+  } catch {
+    // Studio server may not be running; ignore silently.
+  }
+}
+
 async function waitForConnection(timeoutMs = 15000): Promise<StudioStatus> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -185,6 +193,7 @@ sampleCmd
         wavPath,
         description: opts.description,
       });
+      await notifySamplesChanged();
       console.log(JSON.stringify(res, null, 2));
     },
   );
@@ -208,6 +217,7 @@ sampleCmd
         wavPath,
         description: opts.description,
       });
+      await notifySamplesChanged();
       console.log(JSON.stringify(res, null, 2));
     },
   );
@@ -232,6 +242,7 @@ sampleCmd
         wavPath,
         description: opts.description,
       });
+      await notifySamplesChanged();
       console.log(JSON.stringify(res, null, 2));
     },
   );
@@ -244,6 +255,7 @@ sampleCmd
   .action(async (name: string, opts: { project?: string; dir?: string }) => {
     const samplesDir = resolveSamplesTargetDir(opts);
     const res = await deleteSample(samplesDir, name);
+    await notifySamplesChanged();
     console.log(JSON.stringify(res, null, 2));
   });
 

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, AudioWaveform, Trash2 } from 'lucide-react';
 import type { SampleInfo } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
-import { deleteSample, fetchProjectTree } from '../lib/api';
+import { deleteSample, fetchProjectTree, setSampleVersion } from '../lib/api';
 import { SampleMetadataForm } from './SampleMetadataForm';
 import { SampleVersionTimeline } from './SampleVersionTimeline';
 import { StrudelAuditionStrip } from './StrudelAuditionStrip';
@@ -19,9 +19,10 @@ interface SampleEditorProps {
 }
 
 export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorProps) {
-  const { handleRefreshSamples } = useStudio();
+  const { samplesRevision, handleRefreshSamples } = useStudio();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletingSample, setDeletingSample] = useState(false);
+  const [switchingVersion, setSwitchingVersion] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cacheBust, setCacheBust] = useState(() => Date.now());
 
@@ -29,7 +30,7 @@ export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorP
     setConfirmDelete(false);
     setError(null);
     setCacheBust(Date.now());
-  }, [sample.id, sample.scope]);
+  }, [sample.id, sample.scope, sample.version, sample.url]);
 
   const refreshSampleFromServer = useCallback(async () => {
     const tree = await fetchProjectTree();
@@ -38,6 +39,27 @@ export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorP
     const found = list.find((s) => s.id === sample.id) ?? null;
     onSampleUpdated(found);
   }, [sample.id, sample.scope, onSampleUpdated]);
+
+  useEffect(() => {
+    if (samplesRevision === 0) return;
+    void refreshSampleFromServer();
+    setCacheBust(Date.now());
+  }, [samplesRevision, refreshSampleFromServer]);
+
+  async function handleSelectVersion(version: number) {
+    setSwitchingVersion(version);
+    setError(null);
+    try {
+      await setSampleVersion({ scope: sample.scope, id: sample.id, version });
+      await handleRefreshSamples();
+      await refreshSampleFromServer();
+      setCacheBust(Date.now());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to switch version');
+    } finally {
+      setSwitchingVersion(null);
+    }
+  }
 
   async function handleDeleteSample() {
     setDeletingSample(true);
@@ -107,9 +129,11 @@ export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorP
         />
         <SampleVersionTimeline
           sampleId={sample.id}
-          file={sample.file}
+          file={decodeURIComponent(sample.url.split('/').pop() ?? `${sample.id}.wav`)}
           version={sample.version}
           versions={sample.versions}
+          switchingVersion={switchingVersion}
+          onSelectVersion={(ver) => void handleSelectVersion(ver)}
         />
       </div>
 

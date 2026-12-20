@@ -10,13 +10,17 @@ export interface SampleVersionTimelineProps {
   file: string;
   version?: number;
   versions?: SampleVersionEntry[];
+  switchingVersion?: number | null;
+  onSelectVersion?: (version: number) => void;
 }
 
 export function SampleVersionTimeline({
-  sampleId,
+  sampleId: _sampleId,
   file,
   version,
   versions,
+  switchingVersion = null,
+  onSelectVersion,
 }: SampleVersionTimelineProps) {
   const hasRealHistory = Boolean(versions && versions.length > 0);
   const entries = hasRealHistory
@@ -33,22 +37,36 @@ export function SampleVersionTimeline({
       <div className="flex flex-col gap-2">
         {entries.map((entry) => {
           const isCurrent = entry.version === currentVersion;
+          const isSwitching = switchingVersion === entry.version;
           const wavName = entry.path || file;
+          const canSelect = !isCurrent && hasRealHistory && Boolean(onSelectVersion);
           return (
-            <div
+            <button
               key={entry.version}
-              className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs ${
+              type="button"
+              disabled={!canSelect || switchingVersion !== null}
+              onClick={() => {
+                if (canSelect) onSelectVersion?.(entry.version);
+              }}
+              className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition-colors ${
                 isCurrent
                   ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-100'
-                  : 'border-zinc-800 bg-zinc-950/70 text-zinc-300'
-              }`}
+                  : canSelect
+                    ? 'cursor-pointer border-zinc-800 bg-zinc-950/70 text-zinc-300 hover:border-emerald-500/40 hover:bg-zinc-900/90'
+                    : 'border-zinc-800 bg-zinc-950/70 text-zinc-300'
+              } disabled:cursor-default`}
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-semibold">v{entry.version}</span>
                   {isCurrent && (
                     <span className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-[10px] font-medium text-emerald-200">
-                      Current
+                      Active
+                    </span>
+                  )}
+                  {isSwitching && (
+                    <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
+                      Switching...
                     </span>
                   )}
                   {entry.description && (
@@ -62,7 +80,7 @@ export function SampleVersionTimeline({
                   )}
                 </div>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

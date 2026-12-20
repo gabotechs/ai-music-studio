@@ -9,6 +9,7 @@ import {
   commitSample,
   deleteSample,
   initSample,
+  setActiveSampleVersion,
   updateSampleMetadata,
 } from './sampleStore.ts';
 
@@ -85,6 +86,20 @@ test('sampleStore init -> commit -> amend -> updateMetadata -> delete lifecycle'
     assert.equal(updatedMeta.name, 'Kick (Vocal)');
     assert.equal(updatedMeta.version, 2);
     assert.equal(updatedMeta.versions?.length, 2);
+
+    // 4b. setActiveSampleVersion switches active version back to v1
+    const switchRes = await setActiveSampleVersion({
+      samplesDir,
+      id: 'vocal-kick',
+      version: 1,
+    });
+    assert.equal(switchRes.version, 1);
+    assert.equal(switchRes.path, 'vocal-kick.v1.wav');
+    const switchedMeta = parseSampleYaml(
+      await fs.readFile(path.join(samplesDir, 'vocal-kick.yaml'), 'utf8'),
+    );
+    assert.equal(switchedMeta.version, 1);
+    assert.equal(switchedMeta.versions?.length, 2);
 
     // 5. delete
     await deleteSample(samplesDir, 'vocal-kick');

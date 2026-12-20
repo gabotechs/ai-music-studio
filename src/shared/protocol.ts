@@ -16,7 +16,7 @@ export interface SampleVersionEntry {
 }
 
 /** Name of a Server-Sent Event pushed from the server to the browser on `GET /events`. */
-export type StudioEventName = 'connected' | 'play' | 'stop';
+export type StudioEventName = 'connected' | 'play' | 'stop' | 'samples-changed';
 
 /** SSE payload for the `play` event (Server -> Browser). */
 export interface PlayCommand {
@@ -212,4 +212,11 @@ export interface CreateProjectResponse {
   ok: true;
   /** Newly created project summary. */
   project: ProjectSummary;
+}
+
+/** Request body for `POST /samples/version`. */
+export interface SetSampleVersionRequest {
+  scope: SampleScope;
+  id: string;
+  version: number;
 }

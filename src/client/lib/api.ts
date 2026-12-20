@@ -13,6 +13,7 @@ import type {
   SampleScope,
   SaveRequest,
   SaveSampleResponse,
+  SetSampleVersionRequest,
   UpdateSampleMetadataRequest,
 } from '../../shared/protocol';
 
@@ -130,5 +131,18 @@ export async function deleteSample(body: DeleteSampleRequest): Promise<void> {
   if (!res.ok) {
     const data = (await res.json().catch(() => null)) as ErrorResponse | null;
     throw new Error(data?.error || 'Failed to delete sample');
+  }
+}
+
+/** Switches a sample's active version via `POST /samples/version`. */
+export async function setSampleVersion(body: SetSampleVersionRequest): Promise<void> {
+  const res = await fetch('/samples/version', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as ErrorResponse | null;
+    throw new Error(data?.error || 'Failed to set active version');
   }
 }

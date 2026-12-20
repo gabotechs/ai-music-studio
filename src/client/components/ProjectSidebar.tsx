@@ -82,7 +82,7 @@ function SampleRow({ sample, isPlaying, isSelected, onTogglePlay, onSelect }: Sa
 
 /** Renders the resizable left project explorer pane. */
 export function ProjectSidebar() {
-  const { activeFile, localSamples, handleOpenFile } = useStudio();
+  const { activeFile, localSamples, samplesRevision, handleOpenFile } = useStudio();
   const [tree, setTree] = useState<ProjectTreeResponse | null>(null);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [sharedExpanded, setSharedExpanded] = useState(false);
@@ -98,7 +98,7 @@ export function ProjectSidebar() {
 
   useEffect(() => {
     void reloadTree();
-  }, [activeFile, localSamples, selectedSample, reloadTree]);
+  }, [activeFile, localSamples, samplesRevision, selectedSample, reloadTree]);
 
   useEffect(() => {
     return () => {

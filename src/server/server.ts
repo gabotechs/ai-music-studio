@@ -32,6 +32,7 @@ import type {
   SaveRequest,
   SaveResponse,
   SaveSampleResponse,
+  SetSampleVersionRequest,
   StopCommand,
   StudioEventName,
   StudioStatus,
@@ -42,6 +43,7 @@ import {
   deleteSample as deleteStoredSample,
   initSample,
   sanitizeSampleId,
+  setActiveSampleVersion,
   updateSampleMetadata as updateStoredSampleMetadata,
 } from './sampleStore.ts';
 import { getProjectsDir, getStudioHomeDir } from './paths.ts';
@@ -370,6 +372,11 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
     });
   }
 
+  function broadcast(event: StudioEventName, payload: Record<string, unknown>): void {
+    if (!client) return;
+    client.writeSSE({ event, data: JSON.stringify(payload) }).catch(() => {});
+  }
+
   app.get('/samples/strudel.json', async (c) => {
     const map = await buildSampleMap(`http://${host}:${port}`, state.activeFile);
     c.header('Access-Control-Allow-Origin', '*');
@@ -445,6 +452,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
         description,
         revisionDescription: 'Original recording',
       });
+      broadcast('samples-changed', { ts: Date.now() });
       return c.json<SaveSampleResponse>({
         ok: true,
         name: res.id,
@@ -474,6 +482,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
       description: String(body.description ?? '').trim(),
     });
 
+    broadcast('samples-changed', { ts: Date.now() });
     return c.json({ ok: true });
   });
 
@@ -490,7 +499,41 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
 
     await deleteStoredSample(targetDir, sanitizedId);
 
+    broadcast('samples-changed', { ts: Date.now() });
     return c.json({ ok: true });
+  });
+
+  app.post('/samples/notify', (c) => {
+    broadcast('samples-changed', { ts: Date.now() });
+    return c.json({ ok: true });
+  });
+
+  app.post('/samples/version', async (c) => {
+    const body = await c.req.json<SetSampleVersionRequest>();
+    const sanitizedId = sanitizeSampleId(String(body.id ?? ''));
+    const version = Number(body.version);
+    if (!sanitizedId || !Number.isInteger(version) || version < 1) {
+      return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample id or version' }, 400);
+    }
+
+    const project = resolveActiveProjectSamples(state.activeFile);
+    const scope: SampleScope = body.scope === 'project' && project ? 'project' : 'shared';
+    const targetDir = scope === 'project' && project ? project.dir : samplesDir;
+
+    try {
+      const res = await setActiveSampleVersion({
+        samplesDir: targetDir,
+        id: sanitizedId,
+        version,
+      });
+      broadcast('samples-changed', { ts: Date.now() });
+      return c.json({ ok: true, ...res });
+    } catch (err) {
+      return c.json<ErrorResponse>(
+        { ok: false, error: err instanceof Error ? err.message : 'Failed to switch version' },
+        400,
+      );
+    }
   });
 
   app.get('/project', async (c) => {

@@ -23,6 +23,7 @@ export interface StudioEngineState {
   audioState: string;
   activeFile: string | null;
   localSamples: string[];
+  samplesRevision: number;
   dirty: boolean;
   handleUnlock: () => Promise<void>;
   handleSave: (code: string) => Promise<void>;
@@ -42,6 +43,7 @@ export function useStudioEngine(
   const [audioState, setAudioState] = useState('uninitialized');
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [localSamples, setLocalSamples] = useState<string[]>([]);
+  const [samplesRevision, setSamplesRevision] = useState(0);
   const [dirty, setDirty] = useState(false);
 
   const savedCodeRef = useRef('');
@@ -142,6 +144,16 @@ export function useStudioEngine(
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           await sendAck({ id, ok: false, audioState: getAudioState(), playing: false, error: message });
+        }
+      });
+
+      events.addEventListener('samples-changed', async () => {
+        try {
+          const samples = await refreshLocalSamples();
+          setLocalSamples(samples);
+          setSamplesRevision((n) => n + 1);
+        } catch {
+          // Ignore transient refresh errors
         }
       });
     }
@@ -269,6 +281,7 @@ export function useStudioEngine(
     audioState,
     activeFile,
     localSamples,
+    samplesRevision,
     dirty,
     handleUnlock,
     handleSave,

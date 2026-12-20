@@ -319,3 +319,43 @@ export async function updateSampleMetadata(opts: {
     'utf8',
   );
 }
+
+/**
+ * Sets the active `version` in `<id>.yaml` to an existing entry from `versions`.
+ */
+export async function setActiveSampleVersion(opts: {
+  samplesDir: string;
+  id: string;
+  version: number;
+}): Promise<{ id: string; version: number; path: string }> {
+  const id = sanitizeSampleId(opts.id);
+  if (!id) throw new Error('Invalid sample id');
+
+  const resolvedDir = path.resolve(opts.samplesDir);
+  const metadataFile = path.resolve(resolvedDir, `${id}.yaml`);
+  assertInsideDir(resolvedDir, metadataFile);
+
+  let rawYaml: string;
+  try {
+    rawYaml = await fs.readFile(metadataFile, 'utf8');
+  } catch {
+    throw new Error(`Sample "${id}" has no version metadata.`);
+  }
+
+  const existing = parseSampleYaml(rawYaml, id);
+  const target = (existing.versions ?? []).find((v) => v.version === opts.version);
+  if (!target) {
+    throw new Error(`Version v${opts.version} does not exist for sample "${id}".`);
+  }
+
+  await fs.writeFile(
+    metadataFile,
+    serializeSampleYaml({
+      ...existing,
+      version: target.version,
+    }),
+    'utf8',
+  );
+
+  return { id, version: target.version, path: target.path };
+}
