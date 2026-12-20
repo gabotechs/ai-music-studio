@@ -8,6 +8,8 @@ import type { SampleScope } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
 import { useAudioRecorder } from '../hooks/useAudioRecorder';
 import { uploadRecordedSample } from '../lib/api';
+import {useAtom} from "jotai";
+import {vimModeAtom} from "../state/editorAtoms.ts";
 
 function formatElapsed(ms: number): string {
   const totalSec = ms / 1000;
@@ -42,6 +44,7 @@ export function StudioHeader() {
   const recorder = useAudioRecorder();
   const [savingSample, setSavingSample] = useState(false);
   const [recordError, setRecordError] = useState<string | null>(null);
+  const [vimMode, setVimMode] = useAtom(vimModeAtom);
 
   async function handleToggleRecord() {
     setRecordError(null);
@@ -103,6 +106,20 @@ export function StudioHeader() {
             {displayError}
           </span>
         )}
+
+        <button
+            type="button"
+            onClick={() => setVimMode((prev) => !prev)}
+            aria-pressed={vimMode}
+            title="Toggle Vim motions in the editor"
+            className={`rounded px-2 py-0.5 font-mono text-[11px] font-medium transition-colors ${
+                vimMode
+                    ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/30'
+                    : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
+            }`}
+        >
+          VIM
+        </button>
         {recorder.state === 'recording' && (
           <div
             aria-label="Microphone input level"
