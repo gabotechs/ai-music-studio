@@ -34,14 +34,14 @@ function StudioWorkspace() {
     };
 
     return (
-        <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100">
+        <div className="flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
             <StudioHeader/>
 
-            <div className="flex flex-1 overflow-hidden">
+            <div className="flex min-h-0 flex-1 overflow-hidden">
                 <ProjectSidebar/>
 
-                <main className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-                    <div className="flex-1">
+                <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
+                    <div className="min-h-0 flex-1">
                         <TrackEditor
                             ref={editorRef}
                             vimMode={vimMode}
