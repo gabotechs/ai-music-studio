@@ -7,6 +7,22 @@ description: Turn a single one-shot WAV into a pitch-calibrated, playable MIDI-s
 
 Extract **one clean, silence-bounded note** as a single `.wav` file and pitch-sequence it with `note(...)` in Strudel like a DAW sampler — rather than chopping a multi-bar progression into separate `.wav` files.
 
+## Default Sample Base & Metadata Contract
+
+Before extracting or downloading new audio, check the shared default sample base in `samples/` (grepping `samples/*.yaml`). It provides a curated set of ready-to-use kicks, snares, claps, hats, percussion, basses, synths, guitar, breaks, and FX accessible in any project via `s("<id>")`. Project-local samples in `projects/<song-slug>/samples/` override shared samples with the same ID.
+
+Whenever you add a sample (shared in `samples/` or project-local in `projects/<song-slug>/samples/`), follow this contract:
+
+- **Audio file**: `<id>.wav` using a descriptive, lowercase kebab-case ID (e.g., `bass-moog-c2.wav`, `synth-pluck-c3.wav`). Keep it clean, click-free, and normalized (`44100 Hz` WAV). Shared `samples/*.wav` files are tracked via Git LFS.
+- **Metadata sidecar**: `<id>.yaml` next to the `.wav` file (parsed by `src/shared/sampleMetadata.ts`) with `name` and `description`:
+
+```yaml
+name: Moog Bass (C2)
+description: Rich analog Moog synth bass rooted at C2. Can be pitched across melodies.
+```
+
+Include root pitch (for melodic/bass one-shots) or BPM (for loops) in `description` so agents can discover and calibrate samples without re-probing the audio.
+
 ## 1. Extract One Silence-Bounded Note
 
 Inspect the source RMS envelope (e.g., 10 ms windows) or `ffmpeg -af silencedetect` to find a single note with a clean attack and full decay into silence, then extract it with click-free fades and loudness normalization:
