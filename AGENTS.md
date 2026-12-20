@@ -8,7 +8,7 @@ AI Music Studio is a local, Strudel-powered music studio combining:
 - A **Hono loopback server** (`src/server/server.ts`, default `http://127.0.0.1:4322`) that bridges the CLI, filesystem, sample library, and browser engine via HTTP JSON + Server-Sent Events (`GET /events`, `POST /ack`).
 - A **React + Vite studio UI** (`src/client/`) with CodeMirror 6 (`@strudel/web`, Tailwind CSS v4, Jotai state, waveform viewer, and sample editor/recorder).
 - A **CLI** (`src/server/cli.ts`) for scaffolding projects and controlling playback (`new`, `start`, `play`, `stop`, `status`).
-- **Agent skills** (`skills/*/SKILL.md`) for Strudel composition, audio fetching/chopping/recording, and sample verification.
+- **Agent skills** (`.agents/skills/*/SKILL.md`) for Strudel composition, audio fetching/chopping/recording, and sample verification.
 
 ## Commands
 
@@ -57,7 +57,7 @@ src/
 scripts/
 └── dev.ts            # Unified dev runner (server + Vite + Chrome)
 samples/              # Built-in shared audio samples (.wav + .yaml sidecars)
-skills/               # AI agent skills (SKILL.md + helper scripts)
+.agents/skills/               # AI agent skills (SKILL.md + helper scripts)
 ```
 
 ## Data & Sample Paths
@@ -74,16 +74,16 @@ Sample resolution merges built-in `samples/`, user shared samples, and active pr
 
 Read the relevant skill before performing music production, sampling, or Strudel workflows:
 
-- **`skills/setup-strudel/SKILL.md`** — Set up and verify local Strudel playback, bootstrap a workstation, or diagnose silent playback.
-- **`skills/strudel-api/SKILL.md`** — Strudel live-coding API reference (mini-notation, synthesis, sampling, effects, modulation, pattern transforms, arrangement, and live-editing verification).
-- **`skills/basslines/SKILL.md`** — Write, layer, and mix basslines in Strudel and balance low-end gain against melodies.
-- **`skills/recreate-song/SKILL.md`** — Workflow for covering, transcribing, or recreating existing songs from verified scores/MIDI/tabs instead of guessing from memory.
-- **`skills/fetch-audio/SKILL.md`** — Search and download reference audio, stems, or sample packs from online sources as WAV using `yt-dlp`, `curl`, and `ffmpeg`.
-- **`skills/chop-audio/SKILL.md`** — Inspect, isolate, and chop audio files into local Strudel one-shots and multi-sample banks with `ffprobe` and `ffmpeg`.
-- **`skills/sample-instrument/SKILL.md`** — Extract a single one-shot WAV, measure its fundamental frequency, and pitch-calibrate it as a playable Strudel instrument.
-- **`skills/record-audio/SKILL.md`** — Guide the user to record live audio via the browser microphone recorder and prepare the resulting `.wav` + `.yaml` sidecars.
-- **`skills/sample-versioning/SKILL.md`** — Manage versioned audio samples using the flat `<id>.vN.wav` + `<id>.yaml` layout and the `npm run studio -- sample` CLI (`init`, `commit`, `amend`, `delete`).
-- **`skills/verify-sample/SKILL.md`** — Verify edited/recorded `.wav` samples (volume, audibility, pitch) and manage `.versions/<id>/vN.wav` snapshots before destructive edits.
+- **`.agents/skills/setup-strudel/SKILL.md`** — Set up and verify local Strudel playback, bootstrap a workstation, or diagnose silent playback.
+- **`.agents/skills/strudel-api/SKILL.md`** — Strudel live-coding API reference (mini-notation, synthesis, sampling, effects, modulation, pattern transforms, arrangement, and live-editing verification).
+- **`.agents/skills/basslines/SKILL.md`** — Write, layer, and mix basslines in Strudel and balance low-end gain against melodies.
+- **`.agents/skills/recreate-song/SKILL.md`** — Workflow for covering, transcribing, or recreating existing songs from verified scores/MIDI/tabs instead of guessing from memory.
+- **`.agents/skills/fetch-audio/SKILL.md`** — Search and download reference audio, stems, or sample packs from online sources as WAV using `yt-dlp`, `curl`, and `ffmpeg`.
+- **`.agents/skills/chop-audio/SKILL.md`** — Inspect, isolate, and chop audio files into local Strudel one-shots and multi-sample banks with `ffprobe` and `ffmpeg`.
+- **`.agents/skills/sample-instrument/SKILL.md`** — Extract a single one-shot WAV, measure its fundamental frequency, and pitch-calibrate it as a playable Strudel instrument.
+- **`.agents/skills/record-audio/SKILL.md`** — Guide the user to record live audio via the browser microphone recorder and prepare the resulting `.wav` + `.yaml` sidecars.
+- **`.agents/skills/sample-versioning/SKILL.md`** — Manage versioned audio samples using the flat `<id>.vN.wav` + `<id>.yaml` layout and the `npm run studio -- sample` CLI (`init`, `commit`, `amend`, `delete`).
+- **`.agents/skills/verify-sample/SKILL.md`** — Verify edited/recorded `.wav` samples (volume, audibility, pitch) and manage `.versions/<id>/vN.wav` snapshots before destructive edits.
 
 ## Conventions
 
