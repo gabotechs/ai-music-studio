@@ -38,25 +38,7 @@ ffmpeg -y -ss <start_sec> -t <dur_sec> -i projects/<song-slug>/reference/<source
 Short one-shots need zero-padding (`nfft = 1 << 18`) for accurate frequency resolution. Inspect the top harmonic peaks to identify the true fundamental (and avoid locking onto the 2nd harmonic):
 
 ```sh
-python3 -c "
-import wave, numpy as np
-w = wave.open('projects/<song-slug>/samples/<name>.wav', 'rb')
-sr, ch = w.getframerate(), w.getnchannels()
-x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).reshape(-1, ch).mean(axis=1)
-nfft = 1 << 18
-spec = np.abs(np.fft.rfft(x * np.hanning(len(x)), n=nfft))
-freqs = np.fft.rfftfreq(nfft, 1/sr)
-notes = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B']
-mask = (freqs >= 30) & (freqs <= 2000)
-f_sub, s_sub = freqs[mask], spec[mask]
-peaks = [i for i in range(1, len(s_sub)-1) if s_sub[i] > s_sub[i-1] and s_sub[i] > s_sub[i+1]]
-peaks.sort(key=lambda i: s_sub[i], reverse=True)
-for i in peaks[:5]:
-    f = f_sub[i]
-    m = 69 + 12 * np.log2(f / 440)
-    mi = round(m)
-    print(f'{f:7.2f} Hz | {notes[mi%12]}{mi//12-1:2d} (MIDI {mi}, {(m-mi)*100:+5.1f}c) | transpose={36 - mi:+d}')
-"
+python3 .agents/skills/sample-instrument/measure_pitch.py projects/<song-slug>/samples/<name>.wav
 ```
 
 ## 3. Pitch-Calibrate the WAV Itself to Strudel's `C2` (MIDI 36) Root
