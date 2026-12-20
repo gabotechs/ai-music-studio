@@ -15,12 +15,15 @@ import { streamSSE, type SSEStreamingApi } from 'hono/streaming';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type {
+  CreateProjectRequest,
+  CreateProjectResponse,
   DeleteSampleRequest,
   EngineAck,
   ErrorResponse,
   FileResponse,
   PlayCommand,
   PlayRequest,
+  ProjectsListResponse,
   ProjectTreeResponse,
   SampleInfo,
   SampleMap,
@@ -34,11 +37,23 @@ import type {
   UpdateSampleMetadataRequest,
 } from '../shared/protocol.ts';
 import { parseSampleYaml, serializeSampleYaml } from '../shared/sampleMetadata.ts';
+import { getProjectsDir, getStudioHomeDir } from './paths.ts';
+import { createProject, listProjects, ProjectError } from './projects.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..', '..');
 const samplesDir = path.join(rootDir, 'samples');
-const projectsDir = path.join(rootDir, 'projects');
+const studioHomeDir = getStudioHomeDir();
+const projectsDir = getProjectsDir();
+
+/** Returns true if `target` is inside the studio data directory or the repo workspace. */
+function isAllowedWorkspacePath(target: string): boolean {
+  return (
+    target.startsWith(studioHomeDir + path.sep) ||
+    target.startsWith(projectsDir + path.sep) ||
+    target.startsWith(rootDir + path.sep)
+  );
+}
 
 const AUDIO_EXTS = new Set(['.wav', '.mp3', '.ogg', '.flac', '.m4a', '.webm']);
 const AUDIO_MIME: Record<string, string> = {
@@ -479,6 +494,33 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
     });
   });
 
+  app.get('/projects', async (c) => {
+    const projects = await listProjects(projectsDir);
+    const activeProject = resolveActiveProjectSamples(state.activeFile)?.projectName ?? null;
+    c.header('Cache-Control', 'no-store');
+    return c.json<ProjectsListResponse>({
+      ok: true,
+      activeProject,
+      projects,
+    });
+  });
+
+  app.post('/projects', async (c) => {
+    const body = await c.req.json<CreateProjectRequest>();
+    try {
+      const project = await createProject(projectsDir, String(body.name ?? ''));
+      return c.json<CreateProjectResponse>({ ok: true, project }, 201);
+    } catch (err) {
+      if (err instanceof ProjectError) {
+        return c.json<ErrorResponse>({ ok: false, error: err.message }, err.status);
+      }
+      return c.json<ErrorResponse>(
+        { ok: false, error: err instanceof Error ? err.message : String(err) },
+        500,
+      );
+    }
+  });
+
   app.get('/events', (c) =>
     streamSSE(c, async (stream) => {
       if (disconnectTimer) {
@@ -526,7 +568,8 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
   });
 
   app.get('/status', (c) => {
-    const status: StudioStatus = { ...state };
+    const activeProject = resolveActiveProjectSamples(state.activeFile)?.projectName ?? null;
+    const status: StudioStatus = { ...state, activeProject, projectsDir };
     return c.json(status);
   });
 
@@ -567,7 +610,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
       return c.json<ErrorResponse>({ ok: false, error: 'Missing "path" query parameter' }, 400);
     }
     const target = path.resolve(rootDir, reqPath);
-    if (!target.startsWith(rootDir + path.sep)) {
+    if (!isAllowedWorkspacePath(target)) {
       return c.json<ErrorResponse>({ ok: false, error: 'Refusing to read outside the studio workspace' }, 403);
     }
     try {
@@ -587,7 +630,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
       return c.json<ErrorResponse>({ ok: false, error: 'Missing "file" or "code"' }, 400);
     }
     const target = path.resolve(body.file);
-    if (!target.startsWith(rootDir + path.sep)) {
+    if (!isAllowedWorkspacePath(target)) {
       return c.json<ErrorResponse>({ ok: false, error: 'Refusing to write outside the studio workspace' }, 403);
     }
     lastSyncedCode = body.code;

@@ -53,6 +53,10 @@ export interface StudioStatus {
   audioState: string;
   /** Active `.strudel` file path, if any. */
   activeFile: string | null;
+  /** Active project folder name, or `null` if none. */
+  activeProject: string | null;
+  /** OS-appropriate directory where all song projects are stored. */
+  projectsDir: string;
   /** Sound names currently loaded from `samples/`. */
   localSamples: string[];
   /** Last evaluation or runtime error, or `null` if healthy. */
@@ -158,4 +162,38 @@ export interface UpdateSampleMetadataRequest {
 export interface DeleteSampleRequest {
   scope: SampleScope;
   id: string;
+}
+
+/** Summary of a song project under `projects/`. */
+export interface ProjectSummary {
+  /** Project folder name (slug). */
+  name: string;
+  /** Absolute path to the project's primary `.strudel` file, or `null` if none exists. */
+  entryFile: string | null;
+  /** Number of `.strudel` tracks in the project. */
+  trackCount: number;
+  /** Last modified timestamp (epoch ms) for sorting recently used projects first. */
+  updatedAt: number;
+}
+
+/** Response body for `GET /projects`. */
+export interface ProjectsListResponse {
+  ok: true;
+  /** Currently active project folder name, or `null` if none. */
+  activeProject: string | null;
+  /** All projects under `projects/`, sorted by most recently updated first. */
+  projects: ProjectSummary[];
+}
+
+/** Request body for `POST /projects`. */
+export interface CreateProjectRequest {
+  /** Desired project name (will be slugified into a folder name). */
+  name: string;
+}
+
+/** Response body for `POST /projects`. */
+export interface CreateProjectResponse {
+  ok: true;
+  /** Newly created project summary. */
+  project: ProjectSummary;
 }

@@ -19,6 +19,7 @@ export default defineConfig({
       '/file': serverTarget,
       '/save': serverTarget,
       '/project': serverTarget,
+      '/projects': serverTarget,
     },
   },
 });

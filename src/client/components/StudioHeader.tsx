@@ -58,7 +58,7 @@ export function StudioHeader() {
 
       setSavingSample(true);
       try {
-        const hasProject = Boolean(activeFile && activeFile.includes('/projects/'));
+        const hasProject = Boolean(activeFile && /[\\/]projects[\\/]/.test(activeFile));
         const scope: SampleScope = hasProject ? 'project' : 'shared';
         const name = nextRecordingName(localSamples);
         await uploadRecordedSample(wavBlob, name, scope, name, '');

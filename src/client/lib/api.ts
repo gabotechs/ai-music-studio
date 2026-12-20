@@ -2,10 +2,13 @@
  * HTTP client helpers for communicating with the Hono studio server.
  */
 import type {
+  CreateProjectRequest,
+  CreateProjectResponse,
   DeleteSampleRequest,
   EngineAck,
   ErrorResponse,
   FileResponse,
+  ProjectsListResponse,
   ProjectTreeResponse,
   SampleScope,
   SaveRequest,
@@ -77,6 +80,31 @@ export async function fetchProjectTree(): Promise<ProjectTreeResponse | null> {
   } catch {
     return null;
   }
+}
+
+/** Fetches all song projects under `projects/` from `GET /projects`. */
+export async function fetchProjects(): Promise<ProjectsListResponse | null> {
+  try {
+    const res = await fetch('/projects', { cache: 'no-store' });
+    if (!res.ok) return null;
+    return (await res.json()) as ProjectsListResponse;
+  } catch {
+    return null;
+  }
+}
+
+/** Scaffolds a new song project under `projects/<slug>/` via `POST /projects`. */
+export async function createProject(body: CreateProjectRequest): Promise<CreateProjectResponse> {
+  const res = await fetch('/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => null)) as CreateProjectResponse | ErrorResponse | null;
+  if (!res.ok || !data || !data.ok) {
+    throw new Error(data && !data.ok ? data.error : 'Failed to create project');
+  }
+  return data;
 }
 
 /** Creates or updates a sample's `.yaml` metadata sidecar via `POST /samples/metadata`. */

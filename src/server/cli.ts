@@ -13,6 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createStudioServer } from './server.ts';
+import { getProjectsDir } from './paths.ts';
+import { createProject } from './projects.ts';
 import type { PlayRequest, StudioStatus } from '../shared/protocol.ts';
 
 const HOST = '127.0.0.1';
@@ -39,10 +41,16 @@ async function findChrome(): Promise<string> {
 async function resolveTrackPath(input: string): Promise<string> {
   const absPath = path.resolve(input);
   try {
-    if ((await fs.stat(absPath)).isDirectory()) {
-      return path.join(absPath, 'track.strudel');
-    }
+    const stat = await fs.stat(absPath);
+    return stat.isDirectory() ? path.join(absPath, 'track.strudel') : absPath;
   } catch {}
+
+  const projectPath = path.join(getProjectsDir(), input);
+  try {
+    const stat = await fs.stat(projectPath);
+    return stat.isDirectory() ? path.join(projectPath, 'track.strudel') : projectPath;
+  } catch {}
+
   return absPath;
 }
 
@@ -117,38 +125,10 @@ async function cmdNew(args: string[]) {
     console.error('Usage: npm run studio:new -- <project-name>');
     process.exit(1);
   }
-  const slug = rawName
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-_]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  if (!slug) {
-    console.error(`Invalid project name: "${rawName}"`);
-    process.exit(1);
-  }
-
-  const projectDir = path.resolve('projects', slug);
-  try {
-    await fs.access(projectDir);
-    console.error(`Project already exists: ${projectDir}`);
-    process.exit(1);
-  } catch {}
-
-  await fs.mkdir(path.join(projectDir, 'samples'), { recursive: true });
-  await fs.writeFile(path.join(projectDir, 'samples', '.gitkeep'), '', 'utf8');
-  await fs.writeFile(
-    path.join(projectDir, 'track.strudel'),
-    `// ${slug} — AI Music Studio project\nsetcpm(120 / 4)\n\nstack(\n  // Kick\n  note("c2*4").s("sine").penv(24).pdecay(0.06).decay(0.2).sustain(0).gain(0.75),\n  // Hats\n  s("white*8").hpf(7000).decay(0.04).sustain(0).gain(0.1),\n  // Chords\n  note("<[c3,eb3,g3,bb3] [ab2,c3,eb3,g3]>")\n    .s("sawtooth")\n    .lpf(900)\n    .attack(0.02)\n    .decay(0.4)\n    .sustain(0.3)\n    .release(0.3)\n    .gain(0.2)\n)\n`,
-    'utf8',
-  );
-  await fs.writeFile(
-    path.join(projectDir, 'notes.md'),
-    `# ${slug}\n\n- **BPM:** 120\n- **Key:** C minor\n- **Notes:** Add arrangement ideas, sample references, and mix notes here.\n`,
-    'utf8',
-  );
-
-  console.log(`Created project: projects/${slug}/`);
-  console.log(`Next: npm run studio:play -- projects/${slug}`);
+  const projectsDir = getProjectsDir();
+  const project = await createProject(projectsDir, rawName);
+  console.log(`Created project: ${path.join(projectsDir, project.name)}`);
+  console.log(`Next: npm run studio:play -- ${project.name}`);
 }
 
 async function cmdStop() {

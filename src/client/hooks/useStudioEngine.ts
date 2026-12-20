@@ -210,6 +210,13 @@ export function useStudioEngine(
   }
 
   async function handleOpenFile(filePath: string) {
+    const wasPlaying = status === 'playing';
+    if (wasPlaying) {
+      const audio = stopPlayback();
+      setAudioState(audio);
+      setStatus('stopped');
+    }
+
     const data = await fetchTrackFile(filePath);
     if (!data) return;
     activeFileRef.current = data.file;
@@ -219,7 +226,16 @@ export function useStudioEngine(
     editorRef.current?.setError(null);
     setDirty(false);
     window.history.replaceState(null, '', `/?file=${encodeURIComponent(data.file)}`);
-    await handleRefreshSamples();
+    const samples = await refreshLocalSamples();
+    setLocalSamples(samples);
+    await sendAck({
+      id: 'ui-open',
+      ok: true,
+      audioState: getAudioState(),
+      playing: false,
+      activeFile: data.file,
+      localSamples: samples,
+    });
   }
 
   async function handleRefreshSamples() {

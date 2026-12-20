@@ -11,7 +11,6 @@ import {
   ChevronDown,
   ChevronRight,
   FileCode2,
-  FolderOpen,
   Pencil,
   Play,
   RefreshCw,
@@ -23,6 +22,7 @@ import type { ProjectTreeResponse, SampleInfo } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
 import { deleteSample, fetchProjectTree, updateSampleMetadata } from '../lib/api';
 import { sidebarWidthAtom } from '../state/editorAtoms';
+import { ProjectSelector } from './ProjectSelector';
 
 const DEFAULT_SIDEBAR_WIDTH = 256;
 const MIN_SIDEBAR_WIDTH = 180;
@@ -292,16 +292,13 @@ export function ProjectSidebar() {
         style={{ width }}
         className="flex shrink-0 flex-col gap-4 overflow-y-auto bg-zinc-900/40 p-3"
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            <FolderOpen className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="truncate">{tree?.projectName ?? 'Workspace'}</span>
-          </div>
+        <div className="flex items-center gap-1.5">
+          <ProjectSelector activeProject={tree?.projectName ?? null} />
           <button
             type="button"
             onClick={() => void reloadTree()}
             title="Refresh project files & samples"
-            className="rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+            className="shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
           >
             <RefreshCw className="h-3 w-3" />
           </button>
