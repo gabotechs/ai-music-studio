@@ -207,7 +207,7 @@ export function TrackEditor({
   return (
     <div
       ref={containerRef}
-      className="h-full min-h-[320px] w-full overflow-hidden rounded-lg border border-zinc-800 bg-[#282c34]"
+      className="h-full w-full overflow-hidden bg-[#282c34]"
     />
   );
 }

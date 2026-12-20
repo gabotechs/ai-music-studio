@@ -40,7 +40,7 @@ function StudioWorkspace() {
             <div className="flex min-h-0 flex-1 overflow-hidden">
                 <ProjectSidebar/>
 
-                <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
+                <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
                     <div className="min-h-0 flex-1">
                         <TrackEditor
                             ref={editorRef}
