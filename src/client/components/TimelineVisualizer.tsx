@@ -6,9 +6,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useAtom } from 'jotai';
-import { Activity, ChevronDown, ChevronUp } from 'lucide-react';
+import { Activity, ChevronDown, ChevronUp, Pause, Play, RotateCcw } from 'lucide-react';
 import { useStudio } from '../context/StudioContext';
-import { getPlaybackSnapshot } from '../lib/strudel';
+import { getPlaybackSnapshot, seekPlayback } from '../lib/strudel';
 import {
   computeTimelineWindow,
   detectLoopLength,
@@ -67,16 +67,25 @@ function drawRoundedRect(
 
 /** Renders the collapsible bottom timeline panel with a live vertical playhead. */
 export function TimelineVisualizer() {
-  const { status, patternRevision } = useStudio();
+  const {
+    status,
+    patternRevision,
+    evaluateCurrent,
+    handlePause,
+    handleResume,
+    handleStop,
+  } = useStudio();
   const [visible, setVisible] = useAtom(timelineVisibleAtom);
   const [height, setHeight] = useAtom(timelineHeightAtom);
   const [isResizing, setIsResizing] = useState(false);
   const [detectedLoopCycles, setDetectedLoopCycles] = useState(8);
   const [viewWindow, setViewWindow] = useState<ViewWindowOption>('all');
+  const [seekRevision, setSeekRevision] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const readoutRef = useRef<HTMLSpanElement | null>(null);
+  const viewBoundsRef = useRef({ viewStart: 0, viewSpan: 8, plotW: 1 });
   const patternCacheRef = useRef<CachedPattern>({
     code: '',
     loopCycles: 8,
@@ -119,7 +128,7 @@ export function TimelineVisualizer() {
       if (viewportWidth <= 0 || viewportHeight <= 0) return;
 
       const snapshot = getPlaybackSnapshot();
-      const now = status === 'playing' || snapshot.started ? snapshot.now : 0;
+      const now = snapshot.now;
 
       // Detect loop length & query pattern only when the track code actually changes
       // (pressing Play on an already-loaded/saved file reuses the cache with 0ms overhead).
@@ -188,6 +197,7 @@ export function TimelineVisualizer() {
       const plotW = Math.max(1, width - GUTTER_WIDTH);
       const plotY = RULER_HEIGHT;
       const plotH = Math.max(1, contentHeight - RULER_HEIGHT);
+      viewBoundsRef.current = { viewStart, viewSpan, plotW };
       const subDivisions = viewSpan <= 8 ? 4 : viewSpan <= 16 ? 2 : 1;
       const totalSteps = Math.round(viewSpan * subDivisions);
 
@@ -495,7 +505,63 @@ export function TimelineVisualizer() {
       container?.removeEventListener('scroll', handleScroll);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [visible, status, patternRevision, viewWindow, canvasSize]);
+  }, [visible, status, patternRevision, viewWindow, seekRevision, canvasSize]);
+
+  function seekFromClientX(clientX: number) {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const { viewStart, viewSpan, plotW } = viewBoundsRef.current;
+    const relX = clientX - rect.left - GUTTER_WIDTH;
+    const ratio = Math.min(1, Math.max(0, relX / Math.max(1, plotW)));
+    const targetCycle = viewStart + ratio * viewSpan;
+    seekPlayback(targetCycle);
+    setSeekRevision((n) => n + 1);
+  }
+
+  function handleCanvasPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (e.clientX - rect.left < GUTTER_WIDTH) return;
+
+    e.preventDefault();
+    seekFromClientX(e.clientX);
+
+    function handlePointerMove(moveEvent: PointerEvent) {
+      seekFromClientX(moveEvent.clientX);
+    }
+
+    function handlePointerUp() {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    }
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+  }
+
+  async function handleTogglePlayPause() {
+    if (status === 'playing') {
+      await handlePause();
+      return;
+    }
+    const snapshot = getPlaybackSnapshot();
+    if (snapshot.pattern) {
+      await handleResume();
+    } else {
+      await evaluateCurrent();
+    }
+  }
+
+  async function handleRewind() {
+    if (status === 'playing') {
+      await handleStop();
+    } else {
+      seekPlayback(0);
+    }
+    setSeekRevision((n) => n + 1);
+  }
 
   function handleResizeStart(e: React.PointerEvent<HTMLDivElement>) {
     e.preventDefault();
@@ -563,6 +629,29 @@ export function TimelineVisualizer() {
             <span>Timeline</span>
           </button>
 
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handleTogglePlayPause()}
+              title={status === 'playing' ? 'Pause at current position' : 'Play from playhead'}
+              className="inline-flex h-5 w-5 items-center justify-center rounded bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+            >
+              {status === 'playing' ? (
+                <Pause className="h-3 w-3" />
+              ) : (
+                <Play className="h-3 w-3" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRewind()}
+              title="Stop and rewind to cycle 1.1"
+              className="inline-flex h-5 w-5 items-center justify-center rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+            >
+              <RotateCcw className="h-3 w-3" />
+            </button>
+          </div>
+
           <span
             ref={readoutRef}
             className="font-mono text-[11px] text-zinc-400"
@@ -611,7 +700,11 @@ export function TimelineVisualizer() {
           style={{ height }}
           className="w-full overflow-x-hidden overflow-y-auto"
         >
-          <canvas ref={canvasRef} className="block w-full" />
+          <canvas
+            ref={canvasRef}
+            onPointerDown={handleCanvasPointerDown}
+            className="block w-full cursor-pointer"
+          />
         </div>
       )}
     </section>

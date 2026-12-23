@@ -34,23 +34,74 @@ let lastEvalError: unknown = null;
 let activeRepl: StrudelRepl | null = null;
 let lastEvaluatedPattern: StrudelPattern | null = null;
 let lastEvaluatedCode = '';
+let parkedCycle = 0;
 
 /** Returns the current Strudel scheduler time (in cycles), tempo (cps), and active pattern. */
 export function getPlaybackSnapshot(): PlaybackSnapshot {
   const scheduler = activeRepl?.scheduler;
-  const now = typeof scheduler?.now === 'function' ? Number(scheduler.now()) : 0;
-  const cps = typeof scheduler?.cps === 'number' && scheduler.cps > 0 ? scheduler.cps : 0.5;
   const started = Boolean(scheduler?.started ?? activeRepl?.state?.started);
+  const rawNow = started && typeof scheduler?.now === 'function' ? Number(scheduler.now()) : parkedCycle;
+  const cps = typeof scheduler?.cps === 'number' && scheduler.cps > 0 ? scheduler.cps : 0.5;
   const pattern = started
     ? (activeRepl?.state?.pattern ?? scheduler?.pattern ?? lastEvaluatedPattern)
     : (lastEvaluatedPattern ?? activeRepl?.state?.pattern ?? scheduler?.pattern ?? null);
   return {
-    now: Number.isFinite(now) ? now : 0,
+    now: Number.isFinite(rawNow) && rawNow >= 0 ? rawNow : 0,
     cps,
     started,
     pattern,
     code: lastEvaluatedCode,
   };
+}
+
+/** Seeks the Strudel scheduler (and parked playhead) to `targetCycle`. */
+export function seekPlayback(targetCycle: number): void {
+  const safeCycle = Number.isFinite(targetCycle) && targetCycle >= 0 ? targetCycle : 0;
+  parkedCycle = safeCycle;
+  const scheduler = activeRepl?.scheduler;
+  if (scheduler) {
+    scheduler.lastBegin = safeCycle;
+    scheduler.lastEnd = safeCycle;
+    scheduler.num_ticks_since_cps_change = 0;
+    scheduler.num_cycles_at_cps_change = safeCycle;
+  }
+}
+
+/** Pauses Strudel playback while preserving the current playhead cycle. */
+export function pausePlayback(): string {
+  const scheduler = activeRepl?.scheduler;
+  if (scheduler?.started && typeof scheduler.now === 'function') {
+    const current = Number(scheduler.now());
+    if (Number.isFinite(current) && current >= 0) {
+      parkedCycle = current;
+    }
+  }
+  // Use `stop()` instead of `pause()` so Strudel's internal clock resets its
+  // phase (`l = 0`) and doesn't fast-forward through paused time on resume.
+  scheduler?.stop?.();
+  if (scheduler) {
+    scheduler.lastBegin = parkedCycle;
+    scheduler.lastEnd = parkedCycle;
+    scheduler.num_ticks_since_cps_change = 0;
+    scheduler.num_cycles_at_cps_change = parkedCycle;
+  }
+  return getAudioState();
+}
+
+/** Resumes Strudel playback from the parked playhead cycle. */
+export async function resumePlayback(): Promise<string> {
+  await ensureAudio();
+  const scheduler = activeRepl?.scheduler;
+  if (!scheduler) return getAudioState();
+  if (!scheduler.pattern && lastEvaluatedPattern) {
+    await scheduler.setPattern?.(lastEvaluatedPattern, false);
+  }
+  scheduler.lastBegin = parkedCycle;
+  scheduler.lastEnd = parkedCycle;
+  scheduler.num_ticks_since_cps_change = 0;
+  scheduler.num_cycles_at_cps_change = parkedCycle;
+  await scheduler.start?.();
+  return getAudioState();
 }
 
 /** Returns the current Web Audio `AudioContext` state (e.g. `"running"`, `"suspended"`). */
@@ -120,6 +171,13 @@ export async function playPatch(code: string): Promise<{ audioState: string; loc
   await ensureAudio();
   const localSamples = await refreshLocalSamples();
   lastEvalError = null;
+  const scheduler = activeRepl?.scheduler;
+  if (scheduler && !scheduler.started) {
+    scheduler.lastBegin = parkedCycle;
+    scheduler.lastEnd = parkedCycle;
+    scheduler.num_ticks_since_cps_change = 0;
+    scheduler.num_cycles_at_cps_change = parkedCycle;
+  }
   const pattern = await evaluate(code, true);
   if (lastEvalError) {
     throw lastEvalError;
@@ -142,8 +200,9 @@ export async function validatePatch(code: string): Promise<void> {
   lastEvaluatedCode = code;
 }
 
-/** Silences active Strudel playback (`hush()`). */
+/** Silences active Strudel playback (`hush()`) and resets the playhead to cycle 0. */
 export function stopPlayback(): string {
+  parkedCycle = 0;
   hush();
   return getAudioState();
 }

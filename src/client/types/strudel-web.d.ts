@@ -4,6 +4,14 @@ declare module '@strudel/web' {
     cps?: number;
     started?: boolean;
     pattern?: StrudelPattern;
+    lastBegin?: number;
+    lastEnd?: number;
+    num_ticks_since_cps_change?: number;
+    num_cycles_at_cps_change?: number;
+    start?: () => Promise<void>;
+    pause?: () => void;
+    stop?: () => void;
+    setPattern?: (pattern: StrudelPattern, autoplay?: boolean) => Promise<void>;
   }
 
   export interface StrudelRepl {

@@ -10,8 +10,10 @@ import {
   bootStrudel,
   ensureAudio,
   getAudioState,
+  pausePlayback,
   playPatch,
   refreshLocalSamples,
+  resumePlayback,
   stopPlayback,
   validatePatch,
 } from '../lib/strudel';
@@ -31,6 +33,8 @@ export interface StudioEngineState {
   handleSave: (code: string) => Promise<void>;
   handleEvaluate: (code: string) => Promise<void>;
   handleAudition: (code: string) => Promise<void>;
+  handlePause: () => Promise<void>;
+  handleResume: () => Promise<void>;
   handleStop: () => Promise<void>;
   handleOpenFile: (filePath: string) => Promise<void>;
   handleRefreshSamples: () => Promise<string[]>;
@@ -246,6 +250,20 @@ export function useStudioEngine(
     setStatus('playing');
   }
 
+  async function handlePause() {
+    const state = pausePlayback();
+    setAudioState(state);
+    setStatus('stopped');
+    await sendAck({ id: 'ui-pause', ok: true, audioState: state, playing: false });
+  }
+
+  async function handleResume() {
+    const state = await resumePlayback();
+    setAudioState(state);
+    setStatus('playing');
+    await sendAck({ id: 'ui-resume', ok: true, audioState: state, playing: true, activeFile });
+  }
+
   async function handleStop() {
     const state = stopPlayback();
     setAudioState(state);
@@ -320,6 +338,8 @@ export function useStudioEngine(
     handleSave,
     handleEvaluate,
     handleAudition,
+    handlePause,
+    handleResume,
     handleStop,
     handleOpenFile,
     handleRefreshSamples,
