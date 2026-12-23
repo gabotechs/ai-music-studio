@@ -121,7 +121,7 @@ export async function renderPatchOffline(
     onEvalError: (err: unknown) => {
       evalError = err;
     },
-  })) as { state?: { scheduler?: { cps?: number } } } | undefined;
+  })) as { scheduler?: { cps?: number }; state?: { scheduler?: { cps?: number } } } | undefined;
 
   setAudioContext(offlineCtx as unknown as AudioContext);
   await initAudio();
@@ -149,7 +149,7 @@ export async function renderPatchOffline(
     throw new Error('Evaluated code did not produce a playable Strudel pattern.');
   }
 
-  const cps = repl?.state?.scheduler?.cps ?? 0.5;
+  const cps = repl?.scheduler?.cps ?? repl?.state?.scheduler?.cps ?? 0.5;
   const totalCycles = durationSec * cps;
   const haps = pattern.queryArc(0, totalCycles);
 
