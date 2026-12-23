@@ -102,7 +102,13 @@ export function TrackEditor({
           editor.setModel(newModel);
           model.dispose();
         } else {
-          model.setValue(code);
+          model.pushStackElement();
+          model.pushEditOperations(
+            [],
+            [{ range: model.getFullModelRange(), text: code }],
+            () => null,
+          );
+          model.pushStackElement();
         }
       } finally {
         syncingRef.current = false;
