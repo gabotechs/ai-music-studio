@@ -9,9 +9,13 @@ import {
   hush,
   initAudio,
   getAudioContext,
+  setAudioContext,
+  superdough,
+  registerSynthSounds,
   samples,
 } from '@strudel/web';
 import type { SampleMap } from '../../shared/protocol';
+import { audioBufferToMono, encodeWavBuffer } from './wav';
 
 let audioContext: AudioContext | null = null;
 let audioInitialized = false;
@@ -96,4 +100,68 @@ export async function playPatch(code: string): Promise<{ audioState: string; loc
 export function stopPlayback(): string {
   hush();
   return getAudioState();
+}
+
+/**
+ * Evaluates a `.strudel` patch and renders `durationSec` seconds offline
+ * (faster than real-time) using `OfflineAudioContext` + `superdough`,
+ * returning a 16-bit mono PCM WAV `ArrayBuffer`.
+ */
+export async function renderPatchOffline(
+  code: string,
+  durationSec: number,
+  sampleRate = 44100,
+): Promise<ArrayBuffer> {
+  const totalFrames = Math.max(1, Math.ceil(durationSec * sampleRate));
+  const offlineCtx = new OfflineAudioContext(2, totalFrames, sampleRate);
+
+  let evalError: unknown = null;
+  const repl = (await initStrudel({
+    audioContext: offlineCtx as unknown as AudioContext,
+    onEvalError: (err: unknown) => {
+      evalError = err;
+    },
+  })) as { state?: { scheduler?: { cps?: number } } } | undefined;
+
+  setAudioContext(offlineCtx as unknown as AudioContext);
+  await initAudio();
+  registerSynthSounds();
+  await refreshLocalSamples();
+
+  const pattern = (await evaluate(code, false)) as
+    | {
+        queryArc?: (
+          begin: number,
+          end: number,
+        ) => Array<{
+          hasOnset: () => boolean;
+          whole: { begin: { valueOf: () => number } };
+          duration: { valueOf: () => number };
+          value: Record<string, unknown>;
+        }>;
+      }
+    | undefined;
+
+  if (evalError) {
+    throw evalError;
+  }
+  if (!pattern || typeof pattern.queryArc !== 'function') {
+    throw new Error('Evaluated code did not produce a playable Strudel pattern.');
+  }
+
+  const cps = repl?.state?.scheduler?.cps ?? 0.5;
+  const totalCycles = durationSec * cps;
+  const haps = pattern.queryArc(0, totalCycles);
+
+  for (const hap of haps) {
+    if (!hap.hasOnset()) continue;
+    const onsetSec = Number(hap.whole.begin) / cps;
+    const hapDurSec = Number(hap.duration) / cps;
+    if (onsetSec < 0 || onsetSec >= durationSec) continue;
+    await superdough(hap.value, onsetSec, hapDurSec, cps);
+  }
+
+  const rendered = await offlineCtx.startRendering();
+  const mono = audioBufferToMono(rendered);
+  return encodeWavBuffer(mono, sampleRate);
 }

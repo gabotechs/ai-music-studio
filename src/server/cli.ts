@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { Command } from 'commander';
+import { findChrome } from './chrome.ts';
 import { createStudioServer } from './server.ts';
 import { getProjectsDir, getSamplesDir } from './paths.ts';
 import { createProject } from './projects.ts';
@@ -22,23 +23,6 @@ import type { StudioStatus } from '../shared/protocol.ts';
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.STRUDEL_PORT || 4322);
 const BASE_URL = `http://${HOST}:${PORT}`;
-
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/Chromium',
-  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-].filter((p): p is string => Boolean(p));
-
-async function findChrome(): Promise<string> {
-  for (const candidate of CHROME_CANDIDATES) {
-    try {
-      await fs.access(candidate);
-      return candidate;
-    } catch {}
-  }
-  throw new Error('Could not find Chrome/Chromium. Set CHROME_PATH to your browser binary.');
-}
 
 async function resolveTrackPath(input: string): Promise<string> {
   const absPath = path.resolve(input);
@@ -169,6 +153,89 @@ program
     const res = await fetch(`${BASE_URL}/status`);
     console.log(JSON.stringify(await res.json(), null, 2));
   });
+
+program
+  .command('render [path]')
+  .description('Render a .strudel track or inline snippet offline to a .wav file via headless Chrome')
+  .option('-c, --code <strudel>', 'Inline Strudel code to render (e.g. an isolated melody)')
+  .option('-d, --duration <seconds>', 'Duration in seconds to render (0.5 - 60)', '8')
+  .option('-o, --out <file>', 'Output .wav file path (defaults to a temp file)')
+  .action(
+    async (
+      targetPath: string | undefined,
+      opts: { code?: string; duration: string; out?: string },
+    ) => {
+      if (!targetPath && !opts.code) {
+        console.error('Error: Provide a track <path> or --code "<strudel>".');
+        process.exit(1);
+      }
+
+      const durationSec = Number(opts.duration);
+      if (!Number.isFinite(durationSec) || durationSec <= 0) {
+        console.error(`Error: Invalid --duration "${opts.duration}".`);
+        process.exit(1);
+      }
+
+      const file = targetPath ? await resolveTrackPath(targetPath) : undefined;
+      const payload = JSON.stringify({ code: opts.code, file, durationSec });
+
+      let ephemeralServer: ReturnType<typeof createStudioServer> | null = null;
+      let targetUrl = `${BASE_URL}/render`;
+
+      try {
+        let res: Response;
+        try {
+          res = await fetch(targetUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+          });
+        } catch {
+          // Studio server not running; start a temporary local server for this render.
+          const tempPort = 4323 + Math.floor(Math.random() * 1000);
+          ephemeralServer = createStudioServer({ host: HOST, port: tempPort });
+          await ephemeralServer.start();
+          targetUrl = `http://${HOST}:${tempPort}/render`;
+          res = await fetch(targetUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+          });
+        }
+
+        if (!res.ok) {
+          const text = await res.text();
+          console.error(text);
+          process.exit(1);
+        }
+
+        const wav = Buffer.from(await res.arrayBuffer());
+        const outPath = opts.out
+          ? path.resolve(opts.out)
+          : path.join(os.tmpdir(), `ai-music-studio-render-${Date.now()}.wav`);
+
+        await fs.mkdir(path.dirname(outPath), { recursive: true });
+        await fs.writeFile(outPath, wav);
+
+        console.log(
+          JSON.stringify(
+            {
+              ok: true,
+              file: outPath,
+              bytes: wav.byteLength,
+              durationSec,
+            },
+            null,
+            2,
+          ),
+        );
+      } finally {
+        if (ephemeralServer) {
+          await ephemeralServer.close();
+        }
+      }
+    },
+  );
 
 const sampleCmd = program
   .command('sample')

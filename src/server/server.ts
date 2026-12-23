@@ -8,11 +8,13 @@
  */
 import fs from 'node:fs/promises';
 import { watch, type FSWatcher } from 'node:fs';
+import { spawn, type ChildProcess } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming';
+import { findChrome } from './chrome.ts';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type {
@@ -24,6 +26,8 @@ import type {
   FileResponse,
   PlayCommand,
   PlayRequest,
+  RenderJob,
+  RenderRequest,
   ProjectsListResponse,
   ProjectTreeResponse,
   SampleInfo,
@@ -284,6 +288,15 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
   const app = new Hono();
   let client: SSEStreamingApi | null = null;
   const pending = new Map<string, { resolve: (ack: EngineAck) => void; timer: NodeJS.Timeout }>();
+  const pendingRenders = new Map<
+    string,
+    {
+      job: RenderJob;
+      resolve: (wav: ArrayBuffer) => void;
+      reject: (err: Error) => void;
+      timer: NodeJS.Timeout;
+    }
+  >();
   let disconnectTimer: NodeJS.Timeout | null = null;
   let seq = 0;
 
@@ -679,6 +692,116 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
     } catch (err) {
       return c.json<ErrorResponse>({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
     }
+  });
+
+  app.post('/render', async (c) => {
+    const body = await c.req.json<RenderRequest>();
+    let code = body.code;
+    const resolvedFile = body.file ? path.resolve(body.file) : null;
+    if (!code && resolvedFile) {
+      code = await fs.readFile(resolvedFile, 'utf8');
+    }
+    if (!code) {
+      return c.json<ErrorResponse>({ ok: false, error: 'Missing "code" or "file"' }, 400);
+    }
+
+    const rawDuration =
+      typeof body.durationSec === 'number' && Number.isFinite(body.durationSec)
+        ? body.durationSec
+        : 8;
+    const durationSec = Math.min(60, Math.max(0.5, rawDuration));
+
+    const prevActiveFile = state.activeFile;
+    if (resolvedFile) {
+      state.activeFile = resolvedFile;
+    }
+
+    const id = String(++seq);
+    const job: RenderJob = { id, code, file: resolvedFile, durationSec };
+    const profileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-music-studio-render-'));
+    let chromeProc: ChildProcess | undefined;
+
+    try {
+      const chromePath = await findChrome();
+      const renderUrl = `http://${host}:${port}/?renderId=${encodeURIComponent(id)}`;
+
+      const wav = await new Promise<ArrayBuffer>((resolve, reject) => {
+        const timeoutMs = Math.max(30000, Math.ceil(durationSec * 1000) + 20000);
+        const timer = setTimeout(() => {
+          pendingRenders.delete(id);
+          reject(new Error(`Timed out waiting for headless render (${durationSec}s)`));
+        }, timeoutMs);
+        pendingRenders.set(id, { job, resolve, reject, timer });
+
+        chromeProc = spawn(
+          chromePath,
+          [
+            '--headless=new',
+            `--user-data-dir=${profileDir}`,
+            '--autoplay-policy=no-user-gesture-required',
+            '--no-first-run',
+            '--no-default-browser-check',
+            '--disable-gpu',
+            renderUrl,
+          ],
+          { stdio: 'ignore' },
+        );
+        chromeProc.on('error', (err) => {
+          clearTimeout(timer);
+          pendingRenders.delete(id);
+          reject(err);
+        });
+      });
+
+      return new Response(wav, {
+        status: 200,
+        headers: {
+          'Content-Type': 'audio/wav',
+          'Cache-Control': 'no-store',
+        },
+      });
+    } catch (err) {
+      return c.json<ErrorResponse>(
+        { ok: false, error: err instanceof Error ? err.message : String(err) },
+        500,
+      );
+    } finally {
+      if (chromeProc) chromeProc.kill('SIGTERM');
+      await fs.rm(profileDir, { recursive: true, force: true }).catch(() => {});
+      if (resolvedFile && state.activeFile === resolvedFile) {
+        state.activeFile = prevActiveFile;
+      }
+    }
+  });
+
+  app.get('/render/:id/job', (c) => {
+    const id = c.req.param('id');
+    const entry = pendingRenders.get(id);
+    if (!entry) {
+      return c.json<ErrorResponse>({ ok: false, error: 'Unknown or expired render id' }, 404);
+    }
+    return c.json(entry.job);
+  });
+
+  app.post('/render/:id', async (c) => {
+    const id = c.req.param('id');
+    const entry = pendingRenders.get(id);
+    if (!entry) {
+      return c.json<ErrorResponse>({ ok: false, error: 'Unknown or expired render id' }, 404);
+    }
+    clearTimeout(entry.timer);
+    pendingRenders.delete(id);
+
+    const contentType = c.req.header('content-type') || '';
+    if (contentType.includes('audio/wav') || contentType.includes('application/octet-stream')) {
+      const wav = await c.req.arrayBuffer();
+      entry.resolve(wav);
+      return c.json({ ok: true });
+    }
+
+    const body = (await c.req.json().catch(() => ({}))) as { error?: string };
+    entry.reject(new Error(body.error || 'Browser render failed'));
+    return c.json({ ok: true });
   });
 
   app.get('/file', async (c) => {

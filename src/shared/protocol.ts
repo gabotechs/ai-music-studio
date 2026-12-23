@@ -34,6 +34,18 @@ export interface StopCommand {
   id: string;
 }
 
+/** Job payload fetched by the headless renderer from `GET /render/:id/job`. */
+export interface RenderJob {
+  /** Monotonic render job ID. */
+  id: string;
+  /** `.strudel` source code to evaluate and render offline. */
+  code: string;
+  /** Workspace file path if loaded from disk, or `null` for inline code. */
+  file: string | null;
+  /** Duration in seconds to render. */
+  durationSec: number;
+}
+
 /**
  * Acknowledgement sent from the browser engine to `POST /ack` after handling
  * a command, booting (`id: "hello"`), or performing a UI-initiated action.
@@ -81,6 +93,18 @@ export interface PlayRequest {
   code?: string;
   /** Path to a `.strudel` file on disk. */
   file?: string;
+}
+
+/** Request body for `POST /render`. */
+export interface RenderRequest {
+  /** Inline `.strudel` source code (optional if `file` is provided). */
+  code?: string;
+  /** Path to a `.strudel` file on disk. */
+  file?: string;
+  /** Duration in seconds to record (default: 8). */
+  durationSec?: number;
+  /** Whether to mute speakers during capture (default: false). */
+  mute?: boolean;
 }
 
 /** Response body for `GET /file?path=...`. */

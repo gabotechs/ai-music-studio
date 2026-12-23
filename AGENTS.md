@@ -82,6 +82,7 @@ Read the relevant skill before performing music production, sampling, or Strudel
 - **`.agents/skills/chop-audio/SKILL.md`** — Inspect, isolate, and chop audio files into local Strudel one-shots and multi-sample banks with `ffprobe` and `ffmpeg`.
 - **`.agents/skills/sample-instrument/SKILL.md`** — Extract a single one-shot WAV, measure its fundamental frequency, and pitch-calibrate it as a playable Strudel instrument.
 - **`.agents/skills/record-audio/SKILL.md`** — Guide the user to record live audio via the browser microphone recorder and prepare the resulting `.wav` + `.yaml` sidecars.
+- **`.agents/skills/render-audio/SKILL.md`** — Render a Strudel track or isolated snippet (e.g. just a melody) to `.wav` via `npm run studio -- render` for audio inspection and troubleshooting.
 - **`.agents/skills/sample-versioning/SKILL.md`** — Manage versioned audio samples using the flat `<id>.vN.wav` + `<id>.yaml` layout and the `npm run studio -- sample` CLI (`init`, `commit`, `amend`, `delete`).
 - **`.agents/skills/verify-sample/SKILL.md`** — Verify edited/recorded `.wav` samples (volume, audibility, pitch) and manage `.versions/<id>/vN.wav` snapshots before destructive edits.
 
@@ -91,3 +92,5 @@ Read the relevant skill before performing music production, sampling, or Strudel
 - **Server:** Loopback-only (`127.0.0.1`, port `STRUDEL_PORT` or `4322`). Keep filesystem access restricted to allowed workspace/studio directories.
 - **Client:** React 19, Tailwind CSS v4, Jotai for editor state, CodeMirror 6 for `.strudel` editing. Do not bypass `src/client/lib/api.ts` for server calls.
 - **Testing:** Use `node:test` and `node:assert/strict` (run with `tsx --test`). Always run `npm test` and `npx tsc --noEmit` after making code changes.
+- **CLI:**: Contributions to the CLI should not be exposed through the main 
+  package.json. The agents should interact with the CLI directly, not via `npm run` command prefixes.
