@@ -13,3 +13,9 @@ export const sidebarWidthAtom = atomWithStorage('ai-music-studio:sidebar-width',
 
 /** Currently selected sample for the Sample Editor view, or `null` for the Track Editor. */
 export const selectedSampleAtom = atom<SampleInfo | null>(null);
+
+/** Whether the bottom song timeline visualizer is expanded. */
+export const timelineVisibleAtom = atomWithStorage('ai-music-studio:timeline-visible', true);
+
+/** Height of the bottom timeline canvas in pixels. */
+export const timelineHeightAtom = atomWithStorage('ai-music-studio:timeline-height', 160);

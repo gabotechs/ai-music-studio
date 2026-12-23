@@ -9,7 +9,7 @@
     "dev": "tsx scripts/dev.ts",
     "dev:server": "tsx watch src/server/dev.ts",
     "dev:ui": "vite",
-    "test": "tsx --test src/client/lib/diagnostics.test.ts src/client/lib/wav.test.ts src/shared/sampleMetadata.test.ts src/server/projects.test.ts src/server/sampleStore.test.ts",
+    "test": "tsx --test src/client/lib/diagnostics.test.ts src/client/lib/timeline.test.ts src/client/lib/wav.test.ts src/shared/sampleMetadata.test.ts src/server/projects.test.ts src/server/sampleStore.test.ts",
     "studio": "tsx src/server/cli.ts",
     "studio:new": "tsx src/server/cli.ts new",
     "studio:play": "tsx src/server/cli.ts play",

@@ -7,6 +7,7 @@ import {useAtom, useAtomValue} from 'jotai';
 import {ProjectSidebar} from './components/ProjectSidebar';
 import {SampleEditor} from './components/SampleEditor';
 import {StudioHeader} from './components/StudioHeader';
+import {TimelineVisualizer} from './components/TimelineVisualizer';
 import {TrackEditor} from './components/TrackEditor';
 import {StudioProvider, useStudio} from './context/StudioContext';
 import {useSaveShortcut} from './hooks/useSaveShortcut';
@@ -53,16 +54,19 @@ function StudioWorkspace() {
                             />
                         </div>
                     )}
-                    <div className={selectedSample ? 'hidden' : 'min-h-0 flex-1'}>
-                        <TrackEditor
-                            ref={editorRef}
-                            vimMode={vimMode}
-                            localSamples={localSamples}
-                            placeholderText="// Waiting for a .strudel track..."
-                            onChange={handleEditorChange}
-                            onSave={handleSave}
-                            onTogglePlay={handleTogglePlay}
-                        />
+                    <div className={selectedSample ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
+                        <div className="min-h-0 flex-1">
+                            <TrackEditor
+                                ref={editorRef}
+                                vimMode={vimMode}
+                                localSamples={localSamples}
+                                placeholderText="// Waiting for a .strudel track..."
+                                onChange={handleEditorChange}
+                                onSave={handleSave}
+                                onTogglePlay={handleTogglePlay}
+                            />
+                        </div>
+                        <TimelineVisualizer/>
                     </div>
                 </main>
             </div>

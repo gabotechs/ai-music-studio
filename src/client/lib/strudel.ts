@@ -13,14 +13,45 @@ import {
   superdough,
   registerSynthSounds,
   samples,
+  type StrudelPattern,
+  type StrudelRepl,
 } from '@strudel/web';
 import type { SampleMap } from '../../shared/protocol';
 import { audioBufferToMono, encodeWavBuffer } from './wav';
+
+export interface PlaybackSnapshot {
+  now: number;
+  cps: number;
+  started: boolean;
+  pattern: StrudelPattern | null;
+  code: string;
+}
 
 let audioContext: AudioContext | null = null;
 let audioInitialized = false;
 let booted = false;
 let lastEvalError: unknown = null;
+let activeRepl: StrudelRepl | null = null;
+let lastEvaluatedPattern: StrudelPattern | null = null;
+let lastEvaluatedCode = '';
+
+/** Returns the current Strudel scheduler time (in cycles), tempo (cps), and active pattern. */
+export function getPlaybackSnapshot(): PlaybackSnapshot {
+  const scheduler = activeRepl?.scheduler;
+  const now = typeof scheduler?.now === 'function' ? Number(scheduler.now()) : 0;
+  const cps = typeof scheduler?.cps === 'number' && scheduler.cps > 0 ? scheduler.cps : 0.5;
+  const started = Boolean(scheduler?.started ?? activeRepl?.state?.started);
+  const pattern = started
+    ? (activeRepl?.state?.pattern ?? scheduler?.pattern ?? lastEvaluatedPattern)
+    : (lastEvaluatedPattern ?? activeRepl?.state?.pattern ?? scheduler?.pattern ?? null);
+  return {
+    now: Number.isFinite(now) ? now : 0,
+    cps,
+    started,
+    pattern,
+    code: lastEvaluatedCode,
+  };
+}
 
 /** Returns the current Web Audio `AudioContext` state (e.g. `"running"`, `"suspended"`). */
 export function getAudioState(): string {
@@ -67,7 +98,7 @@ export async function refreshLocalSamples(): Promise<string[]> {
 export async function bootStrudel(): Promise<{ audioState: string; localSamples: string[] }> {
   if (!booted) {
     audioContext = new AudioContext();
-    await initStrudel({
+    activeRepl = await initStrudel({
       audioContext,
       onEvalError: (err: unknown) => {
         lastEvalError = err;
@@ -89,9 +120,13 @@ export async function playPatch(code: string): Promise<{ audioState: string; loc
   await ensureAudio();
   const localSamples = await refreshLocalSamples();
   lastEvalError = null;
-  await evaluate(code, true);
+  const pattern = await evaluate(code, true);
   if (lastEvalError) {
     throw lastEvalError;
+  }
+  if (pattern) {
+    lastEvaluatedPattern = pattern;
+    lastEvaluatedCode = code;
   }
   return { audioState: getAudioState(), localSamples };
 }
@@ -99,10 +134,12 @@ export async function playPatch(code: string): Promise<{ audioState: string; loc
 /** Validates a `.strudel` patch (transpile + dry evaluate) without starting playback. */
 export async function validatePatch(code: string): Promise<void> {
   lastEvalError = null;
-  await evaluate(code, false);
+  const pattern = await evaluate(code, false);
   if (lastEvalError) {
     throw lastEvalError;
   }
+  lastEvaluatedPattern = pattern ?? null;
+  lastEvaluatedCode = code;
 }
 
 /** Silences active Strudel playback (`hush()`). */
@@ -125,31 +162,19 @@ export async function renderPatchOffline(
   const offlineCtx = new OfflineAudioContext(2, totalFrames, sampleRate);
 
   let evalError: unknown = null;
-  const repl = (await initStrudel({
+  const repl = await initStrudel({
     audioContext: offlineCtx as unknown as AudioContext,
     onEvalError: (err: unknown) => {
       evalError = err;
     },
-  })) as { scheduler?: { cps?: number }; state?: { scheduler?: { cps?: number } } } | undefined;
+  });
 
   setAudioContext(offlineCtx as unknown as AudioContext);
   await initAudio();
   registerSynthSounds();
   await refreshLocalSamples();
 
-  const pattern = (await evaluate(code, false)) as
-    | {
-        queryArc?: (
-          begin: number,
-          end: number,
-        ) => Array<{
-          hasOnset: () => boolean;
-          whole: { begin: { valueOf: () => number } };
-          duration: { valueOf: () => number };
-          value: Record<string, unknown>;
-        }>;
-      }
-    | undefined;
+  const pattern = await evaluate(code, false);
 
   if (evalError) {
     throw evalError;

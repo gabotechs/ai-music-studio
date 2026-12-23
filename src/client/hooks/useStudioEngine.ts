@@ -25,6 +25,7 @@ export interface StudioEngineState {
   activeFile: string | null;
   localSamples: string[];
   samplesRevision: number;
+  patternRevision: number;
   dirty: boolean;
   handleUnlock: () => Promise<void>;
   handleSave: (code: string) => Promise<void>;
@@ -45,6 +46,7 @@ export function useStudioEngine(
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [localSamples, setLocalSamples] = useState<string[]>([]);
   const [samplesRevision, setSamplesRevision] = useState(0);
+  const [patternRevision, setPatternRevision] = useState(0);
   const [dirty, setDirty] = useState(false);
 
   const savedCodeRef = useRef('');
@@ -71,6 +73,13 @@ export function useStudioEngine(
           savedCodeRef.current = data.code;
           editorRef.current?.setValue(data.code, { clearHistory: true });
           setDirty(false);
+          try {
+            await validatePatch(data.code);
+            editorRef.current?.setError(null);
+            setPatternRevision((n) => n + 1);
+          } catch (err) {
+            editorRef.current?.setError(err);
+          }
         }
       }
 
@@ -103,6 +112,7 @@ export function useStudioEngine(
           }
           setAudioState(result.audioState);
           setLocalSamples(result.localSamples);
+          setPatternRevision((n) => n + 1);
           setStatus('playing');
 
           await sendAck({
@@ -190,6 +200,7 @@ export function useStudioEngine(
     try {
       await validatePatch(code);
       editorRef.current?.setError(null);
+      setPatternRevision((n) => n + 1);
       if (status === 'error') {
         setStatus('stopped');
       }
@@ -206,6 +217,7 @@ export function useStudioEngine(
       setDirty(false);
       setAudioState(result.audioState);
       setLocalSamples(result.localSamples);
+      setPatternRevision((n) => n + 1);
       setStatus('playing');
 
       if (activeFile && activeFile !== '(inline)') {
@@ -262,6 +274,13 @@ export function useStudioEngine(
     window.history.replaceState(null, '', `/?file=${encodeURIComponent(data.file)}`);
     const samples = await refreshLocalSamples();
     setLocalSamples(samples);
+    try {
+      await validatePatch(data.code);
+      editorRef.current?.setError(null);
+      setPatternRevision((n) => n + 1);
+    } catch (err) {
+      editorRef.current?.setError(err);
+    }
     await sendAck({
       id: 'ui-open',
       ok: true,
@@ -295,6 +314,7 @@ export function useStudioEngine(
     activeFile,
     localSamples,
     samplesRevision,
+    patternRevision,
     dirty,
     handleUnlock,
     handleSave,

@@ -1,0 +1,57 @@
+declare module '@strudel/web' {
+  export interface StrudelScheduler {
+    now?: () => number;
+    cps?: number;
+    started?: boolean;
+    pattern?: StrudelPattern;
+  }
+
+  export interface StrudelRepl {
+    scheduler?: StrudelScheduler;
+    state?: {
+      scheduler?: StrudelScheduler;
+      pattern?: StrudelPattern;
+      started?: boolean;
+    };
+  }
+
+  export interface StrudelHap {
+    hasOnset: () => boolean;
+    whole: {
+      begin: { valueOf: () => number };
+      end: { valueOf: () => number };
+    };
+    duration: { valueOf: () => number };
+    value: Record<string, unknown>;
+  }
+
+  export interface StrudelPattern {
+    queryArc?: (begin: number, end: number) => StrudelHap[];
+  }
+
+  export class Pattern implements StrudelPattern {
+    queryArc?: (begin: number, end: number) => StrudelHap[];
+    [key: string]: unknown;
+  }
+
+  export interface InitStrudelOptions {
+    audioContext?: AudioContext;
+    onEvalError?: (err: unknown) => void;
+    prebake?: () => Promise<void> | void;
+  }
+
+  export function initStrudel(options?: InitStrudelOptions): Promise<StrudelRepl>;
+  export function evaluate(code: string, autoplay?: boolean): Promise<StrudelPattern | undefined>;
+  export function hush(): void;
+  export function initAudio(): Promise<void>;
+  export function getAudioContext(): AudioContext | null;
+  export function setAudioContext(ctx: AudioContext): void;
+  export function superdough(
+    value: Record<string, unknown>,
+    onsetSec: number,
+    durationSec: number,
+    cps: number,
+  ): Promise<void>;
+  export function registerSynthSounds(): void;
+  export function samples(map: Record<string, unknown>): Promise<void>;
+}
