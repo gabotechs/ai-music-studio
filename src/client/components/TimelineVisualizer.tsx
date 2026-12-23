@@ -4,21 +4,16 @@
  * grouped into instrument lanes, with a vertical thin playhead bar tracking
  * the exact playback position at 60fps.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAtom } from 'jotai';
 import { Activity, ChevronDown, ChevronUp, Pause, Play, RotateCcw } from 'lucide-react';
 import { useStudio } from '../context/StudioContext';
 import { getPlaybackSnapshot, seekPlayback } from '../lib/strudel';
 import {
   computeTimelineWindow,
-  detectLoopLengthFromEvents,
-  extractTimelineEvents,
   formatTimelineSeconds,
-  groupTimelineLanes,
-  TIMELINE_DETECT_TOTAL_CYCLES,
-  type TimelineEvent,
-  type TimelineLane,
 } from '../lib/timeline';
+import { getTimelineSnapshot, subscribeTimeline } from '../lib/timelineStore';
 import { timelineHeightAtom, timelineVisibleAtom } from '../state/editorAtoms';
 
 const VIEW_WINDOW_PRESETS = [8, 16, 32] as const;
@@ -30,13 +25,6 @@ const MIN_LANE_HEIGHT = 28;
 const DEFAULT_TIMELINE_HEIGHT = 160;
 const MIN_TIMELINE_HEIGHT = 80;
 const MAX_TIMELINE_HEIGHT = 520;
-
-interface CachedPattern {
-  code: string;
-  loopCycles: number;
-  events: TimelineEvent[];
-  lanes: TimelineLane[];
-}
 
 interface CachedStaticLayer {
   canvas: HTMLCanvasElement;
@@ -70,30 +58,22 @@ function drawRoundedRect(
 export function TimelineVisualizer() {
   const {
     status,
-    patternRevision,
     evaluateCurrent,
     handlePause,
     handleResume,
     handleStop,
   } = useStudio();
+  const timeline = useSyncExternalStore(subscribeTimeline, getTimelineSnapshot);
   const [visible, setVisible] = useAtom(timelineVisibleAtom);
   const [height, setHeight] = useAtom(timelineHeightAtom);
   const [isResizing, setIsResizing] = useState(false);
-  const [detectedLoopCycles, setDetectedLoopCycles] = useState(8);
-  const [viewWindow, setViewWindow] = useState<ViewWindowOption>('all');
-  const [seekRevision, setSeekRevision] = useState(0);
-  const [cacheRevision, setCacheRevision] = useState(0);
+  const [viewWindow, setViewWindow] = useState<ViewWindowOption>(16);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const readoutRef = useRef<HTMLSpanElement | null>(null);
   const viewBoundsRef = useRef({ viewStart: 0, viewSpan: 8, plotW: 1 });
-  const patternCacheRef = useRef<CachedPattern>({
-    code: '',
-    loopCycles: 8,
-    events: [],
-    lanes: [],
-  });
+  const drawFrameRef = useRef<() => void>(() => {});
   const staticLayerRef = useRef<CachedStaticLayer | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
 
@@ -114,68 +94,6 @@ export function TimelineVisualizer() {
     return () => observer.disconnect();
   }, [visible]);
 
-  // Incrementally analyze the active pattern in tiny non-blocking chunks so live
-  // edits never block the main thread or stutter Strudel's audio scheduler.
-  useEffect(() => {
-    if (!visible) return;
-    const snapshot = getPlaybackSnapshot();
-    if (patternCacheRef.current.code === snapshot.code) return;
-
-    const targetCode = snapshot.code;
-    const targetPattern = snapshot.pattern;
-    if (!targetPattern || typeof targetPattern.queryArc !== 'function') {
-      patternCacheRef.current = { code: targetCode, loopCycles: 8, events: [], lanes: [] };
-      setDetectedLoopCycles(8);
-      setCacheRevision((n) => n + 1);
-      return;
-    }
-
-    let cancelled = false;
-    let timerId: ReturnType<typeof setTimeout> | null = null;
-    const queryArc = targetPattern.queryArc.bind(targetPattern);
-    const totalCycles = TIMELINE_DETECT_TOTAL_CYCLES;
-    const CHUNK_CYCLES = 4;
-    const allEvents: TimelineEvent[] = [];
-    let cursor = 0;
-
-    const processChunk = () => {
-      if (cancelled) return;
-      const end = Math.min(totalCycles, cursor + CHUNK_CYCLES);
-      try {
-        const chunkEvents = extractTimelineEvents(queryArc(cursor, end));
-        for (let i = 0; i < chunkEvents.length; i++) {
-          allEvents.push(chunkEvents[i]);
-        }
-      } catch {
-        // Ignore transient query errors on partial/invalid patterns
-      }
-      cursor = end;
-
-      if (cursor < totalCycles) {
-        timerId = setTimeout(processChunk, 0);
-        return;
-      }
-
-      if (cancelled) return;
-      const loopCycles = detectLoopLengthFromEvents(allEvents, totalCycles, 8);
-      const loopEvents = allEvents.filter((ev) => ev.start < loopCycles - 1e-6);
-      patternCacheRef.current = {
-        code: targetCode,
-        loopCycles,
-        events: loopEvents,
-        lanes: groupTimelineLanes(loopEvents),
-      };
-      setDetectedLoopCycles(loopCycles);
-      setCacheRevision((n) => n + 1);
-    };
-
-    timerId = setTimeout(processChunk, 0);
-    return () => {
-      cancelled = true;
-      if (timerId !== null) clearTimeout(timerId);
-    };
-  }, [visible, patternRevision]);
-
   useEffect(() => {
     if (!visible) return;
 
@@ -194,7 +112,7 @@ export function TimelineVisualizer() {
       const snapshot = getPlaybackSnapshot();
       const now = snapshot.now;
 
-      const { code: cachedCode, loopCycles, events, lanes } = patternCacheRef.current;
+      const { code: cachedCode, loopCycles, events, lanes } = timeline;
       const { loopPos } = computeTimelineWindow(now, loopCycles);
 
       // Compute visible page window clamped to the song's actual loop length.
@@ -531,6 +449,7 @@ export function TimelineVisualizer() {
       }
     };
 
+    drawFrameRef.current = renderFrame;
     const container = containerRef.current;
     const handleScroll = () => {
       if (status !== 'playing') {
@@ -544,7 +463,7 @@ export function TimelineVisualizer() {
       container?.removeEventListener('scroll', handleScroll);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [visible, status, patternRevision, viewWindow, seekRevision, cacheRevision, canvasSize]);
+  }, [visible, status, timeline, viewWindow, canvasSize]);
 
   function seekFromClientX(clientX: number) {
     const canvas = canvasRef.current;
@@ -555,7 +474,9 @@ export function TimelineVisualizer() {
     const ratio = Math.min(1, Math.max(0, relX / Math.max(1, plotW)));
     const targetCycle = viewStart + ratio * viewSpan;
     seekPlayback(targetCycle);
-    setSeekRevision((n) => n + 1);
+    if (status !== 'playing') {
+      drawFrameRef.current();
+    }
   }
 
   function handleCanvasPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -599,7 +520,7 @@ export function TimelineVisualizer() {
     } else {
       seekPlayback(0);
     }
-    setSeekRevision((n) => n + 1);
+    drawFrameRef.current();
   }
 
   function handleResizeStart(e: React.PointerEvent<HTMLDivElement>) {
@@ -695,7 +616,7 @@ export function TimelineVisualizer() {
             ref={readoutRef}
             className="font-mono text-[11px] text-zinc-400"
           >
-            Cycle 1.1 / {detectedLoopCycles} · 00:00.0 · 120 BPM
+            Cycle 1.1 / {timeline.loopCycles} · 00:00.0 · 120 BPM
           </span>
         </div>
 
@@ -704,7 +625,7 @@ export function TimelineVisualizer() {
             <span className="mr-1 text-[10px] uppercase tracking-wider text-zinc-500">
               View
             </span>
-            {VIEW_WINDOW_PRESETS.filter((bars) => bars < detectedLoopCycles).map((bars) => (
+            {VIEW_WINDOW_PRESETS.filter((bars) => bars < timeline.loopCycles).map((bars) => (
               <button
                 key={bars}
                 type="button"
@@ -722,12 +643,12 @@ export function TimelineVisualizer() {
               type="button"
               onClick={() => setViewWindow('all')}
               className={`rounded px-1.5 py-0.5 font-mono text-[11px] transition-colors ${
-                viewWindow === 'all' || viewWindow >= detectedLoopCycles
+                viewWindow === 'all' || viewWindow >= timeline.loopCycles
                   ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
                   : 'bg-zinc-800/80 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
               }`}
             >
-              All ({detectedLoopCycles})
+              All ({timeline.loopCycles})
             </button>
           </div>
         )}

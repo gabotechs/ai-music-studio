@@ -17,6 +17,7 @@ import {
   type StrudelRepl,
 } from '@strudel/web';
 import type { SampleMap } from '../../shared/protocol';
+import { scheduleTimelineAnalysis } from './timelineStore';
 import { audioBufferToMono, encodeWavBuffer } from './wav';
 
 export interface PlaybackSnapshot {
@@ -185,6 +186,7 @@ export async function playPatch(code: string): Promise<{ audioState: string; loc
   if (pattern) {
     lastEvaluatedPattern = pattern;
     lastEvaluatedCode = code;
+    scheduleTimelineAnalysis(code, pattern);
   }
   return { audioState: getAudioState(), localSamples };
 }
@@ -198,6 +200,7 @@ export async function validatePatch(code: string): Promise<void> {
   }
   lastEvaluatedPattern = pattern ?? null;
   lastEvaluatedCode = code;
+  scheduleTimelineAnalysis(code, lastEvaluatedPattern);
 }
 
 /** Silences active Strudel playback (`hush()`) and resets the playhead to cycle 0. */
