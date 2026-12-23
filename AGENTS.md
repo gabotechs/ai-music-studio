@@ -50,7 +50,7 @@ src/
 │   ├── dev.ts        # Dev server entry point
 │   ├── paths.ts      # OS-aware studio home/projects/samples path resolution
 │   ├── projects.ts   # Project scaffolding and listing
-│   └── sampleStore.ts# Sample metadata (.yaml) and version history (.versions/)
+│   └── sampleStore.ts# Sample metadata (.yaml) and flat version history (<id>.vN.wav)
 └── shared/
     ├── protocol.ts       # Shared HTTP/SSE TypeScript interfaces
     └── sampleMetadata.ts # YAML sidecar parser/serializer
@@ -84,7 +84,7 @@ Read the relevant skill before performing music production, sampling, or Strudel
 - **`.agents/skills/record-audio/SKILL.md`** — Guide the user to record live audio via the browser microphone recorder and prepare the resulting `.wav` + `.yaml` sidecars.
 - **`.agents/skills/render-audio/SKILL.md`** — Render a Strudel track or isolated snippet (e.g. just a melody) to `.wav` via `npm run studio -- render` for audio inspection and troubleshooting.
 - **`.agents/skills/sample-versioning/SKILL.md`** — Manage versioned audio samples using the flat `<id>.vN.wav` + `<id>.yaml` layout and the `npm run studio -- sample` CLI (`init`, `commit`, `amend`, `delete`).
-- **`.agents/skills/verify-sample/SKILL.md`** — Verify edited/recorded `.wav` samples (volume, audibility, pitch) and manage `.versions/<id>/vN.wav` snapshots before destructive edits.
+- **`.agents/skills/verify-sample/SKILL.md`** — Verify edited/recorded `.wav` samples (volume, audibility, sound character, pitch) before committing them.
 
 ## Conventions
 
