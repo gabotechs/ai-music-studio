@@ -11,10 +11,11 @@ import { useStudio } from '../context/StudioContext';
 import { getPlaybackSnapshot, seekPlayback } from '../lib/strudel';
 import {
   computeTimelineWindow,
-  detectLoopLength,
+  detectLoopLengthFromEvents,
   extractTimelineEvents,
   formatTimelineSeconds,
   groupTimelineLanes,
+  TIMELINE_DETECT_TOTAL_CYCLES,
   type TimelineEvent,
   type TimelineLane,
 } from '../lib/timeline';
@@ -81,6 +82,7 @@ export function TimelineVisualizer() {
   const [detectedLoopCycles, setDetectedLoopCycles] = useState(8);
   const [viewWindow, setViewWindow] = useState<ViewWindowOption>('all');
   const [seekRevision, setSeekRevision] = useState(0);
+  const [cacheRevision, setCacheRevision] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -112,6 +114,68 @@ export function TimelineVisualizer() {
     return () => observer.disconnect();
   }, [visible]);
 
+  // Incrementally analyze the active pattern in tiny non-blocking chunks so live
+  // edits never block the main thread or stutter Strudel's audio scheduler.
+  useEffect(() => {
+    if (!visible) return;
+    const snapshot = getPlaybackSnapshot();
+    if (patternCacheRef.current.code === snapshot.code) return;
+
+    const targetCode = snapshot.code;
+    const targetPattern = snapshot.pattern;
+    if (!targetPattern || typeof targetPattern.queryArc !== 'function') {
+      patternCacheRef.current = { code: targetCode, loopCycles: 8, events: [], lanes: [] };
+      setDetectedLoopCycles(8);
+      setCacheRevision((n) => n + 1);
+      return;
+    }
+
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const queryArc = targetPattern.queryArc.bind(targetPattern);
+    const totalCycles = TIMELINE_DETECT_TOTAL_CYCLES;
+    const CHUNK_CYCLES = 4;
+    const allEvents: TimelineEvent[] = [];
+    let cursor = 0;
+
+    const processChunk = () => {
+      if (cancelled) return;
+      const end = Math.min(totalCycles, cursor + CHUNK_CYCLES);
+      try {
+        const chunkEvents = extractTimelineEvents(queryArc(cursor, end));
+        for (let i = 0; i < chunkEvents.length; i++) {
+          allEvents.push(chunkEvents[i]);
+        }
+      } catch {
+        // Ignore transient query errors on partial/invalid patterns
+      }
+      cursor = end;
+
+      if (cursor < totalCycles) {
+        timerId = setTimeout(processChunk, 0);
+        return;
+      }
+
+      if (cancelled) return;
+      const loopCycles = detectLoopLengthFromEvents(allEvents, totalCycles, 8);
+      const loopEvents = allEvents.filter((ev) => ev.start < loopCycles - 1e-6);
+      patternCacheRef.current = {
+        code: targetCode,
+        loopCycles,
+        events: loopEvents,
+        lanes: groupTimelineLanes(loopEvents),
+      };
+      setDetectedLoopCycles(loopCycles);
+      setCacheRevision((n) => n + 1);
+    };
+
+    timerId = setTimeout(processChunk, 0);
+    return () => {
+      cancelled = true;
+      if (timerId !== null) clearTimeout(timerId);
+    };
+  }, [visible, patternRevision]);
+
   useEffect(() => {
     if (!visible) return;
 
@@ -130,32 +194,7 @@ export function TimelineVisualizer() {
       const snapshot = getPlaybackSnapshot();
       const now = snapshot.now;
 
-      // Detect loop length & query pattern only when the track code actually changes
-      // (pressing Play on an already-loaded/saved file reuses the cache with 0ms overhead).
-      const cache = patternCacheRef.current;
-      if (cache.code !== snapshot.code) {
-        let loopCycles = 8;
-        let events: TimelineEvent[] = [];
-        if (snapshot.pattern && typeof snapshot.pattern.queryArc === 'function') {
-          const queryArc = snapshot.pattern.queryArc.bind(snapshot.pattern);
-          loopCycles = detectLoopLength(queryArc, 8);
-          try {
-            const haps = queryArc(0, loopCycles);
-            events = extractTimelineEvents(haps);
-          } catch {
-            events = [];
-          }
-        }
-        patternCacheRef.current = {
-          code: snapshot.code,
-          loopCycles,
-          events,
-          lanes: groupTimelineLanes(events),
-        };
-        setDetectedLoopCycles(loopCycles);
-      }
-
-      const { loopCycles, events, lanes } = patternCacheRef.current;
+      const { code: cachedCode, loopCycles, events, lanes } = patternCacheRef.current;
       const { loopPos } = computeTimelineWindow(now, loopCycles);
 
       // Compute visible page window clamped to the song's actual loop length.
@@ -205,7 +244,7 @@ export function TimelineVisualizer() {
       let staticLayer = staticLayerRef.current;
       if (
         !staticLayer ||
-        staticLayer.code !== snapshot.code ||
+        staticLayer.code !== cachedCode ||
         staticLayer.viewStart !== viewStart ||
         staticLayer.viewEnd !== viewEnd ||
         staticLayer.width !== width ||
@@ -349,7 +388,7 @@ export function TimelineVisualizer() {
 
         staticLayer = {
           canvas: offscreen,
-          code: snapshot.code,
+          code: cachedCode,
           viewStart,
           viewEnd,
           width,
@@ -505,7 +544,7 @@ export function TimelineVisualizer() {
       container?.removeEventListener('scroll', handleScroll);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [visible, status, patternRevision, viewWindow, seekRevision, canvasSize]);
+  }, [visible, status, patternRevision, viewWindow, seekRevision, cacheRevision, canvasSize]);
 
   function seekFromClientX(clientX: number) {
     const canvas = canvasRef.current;

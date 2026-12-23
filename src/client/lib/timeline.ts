@@ -116,23 +116,18 @@ export function computeTimelineWindow(now: number, windowCycles: number): Timeli
 
 const MAX_DETECT_CYCLES = 128;
 const VERIFY_WINDOW_CYCLES = 16;
+export const TIMELINE_DETECT_TOTAL_CYCLES = MAX_DETECT_CYCLES + VERIFY_WINDOW_CYCLES;
 
 /**
- * Detects the smallest repeating loop length (in cycles, up to 128) of a
- * Strudel pattern across `144` cycles (128 + 16-bar verification window).
- * Returns `fallback` if the pattern is empty or non-repeating.
+ * Detects the smallest repeating loop length (in cycles, up to 128) from an
+ * already-extracted array of events covering `[0, totalCycles)`.
+ * Returns `fallback` if the event list is empty or non-repeating.
  */
-export function detectLoopLength(
-  queryArc: (begin: number, end: number) => readonly StrudelHap[],
+export function detectLoopLengthFromEvents(
+  allEvents: readonly TimelineEvent[],
+  totalCycles = TIMELINE_DETECT_TOTAL_CYCLES,
   fallback = 8,
 ): number {
-  const totalCycles = MAX_DETECT_CYCLES + VERIFY_WINDOW_CYCLES;
-  let allEvents: TimelineEvent[];
-  try {
-    allEvents = extractTimelineEvents(queryArc(0, totalCycles));
-  } catch {
-    return fallback;
-  }
   if (allEvents.length === 0) return fallback;
 
   const buckets: string[][] = Array.from({ length: totalCycles }, () => []);
@@ -192,6 +187,24 @@ export function detectLoopLength(
   }
 
   return fallback;
+}
+
+/**
+ * Detects the smallest repeating loop length (in cycles, up to 128) of a
+ * Strudel pattern across `144` cycles (128 + 16-bar verification window).
+ * Returns `fallback` if the pattern is empty or non-repeating.
+ */
+export function detectLoopLength(
+  queryArc: (begin: number, end: number) => readonly StrudelHap[],
+  fallback = 8,
+): number {
+  let allEvents: TimelineEvent[];
+  try {
+    allEvents = extractTimelineEvents(queryArc(0, TIMELINE_DETECT_TOTAL_CYCLES));
+  } catch {
+    return fallback;
+  }
+  return detectLoopLengthFromEvents(allEvents, TIMELINE_DETECT_TOTAL_CYCLES, fallback);
 }
 
 /** Formats a cycle position at `cps` cycles/sec as `MM:SS.d`. */
