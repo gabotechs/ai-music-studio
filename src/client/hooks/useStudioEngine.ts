@@ -13,6 +13,7 @@ import {
   playPatch,
   refreshLocalSamples,
   stopPlayback,
+  validatePatch,
 } from '../lib/strudel';
 import type { PlayCommand, StopCommand } from '../../shared/protocol';
 
@@ -185,6 +186,16 @@ export function useStudioEngine(
     }
     savedCodeRef.current = code;
     setDirty(false);
+
+    try {
+      await validatePatch(code);
+      editorRef.current?.setError(null);
+      if (status === 'error') {
+        setStatus('stopped');
+      }
+    } catch (err) {
+      editorRef.current?.setError(err);
+    }
   }
 
   async function handleEvaluate(code: string) {

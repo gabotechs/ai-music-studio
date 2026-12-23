@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -7,6 +8,14 @@ const serverTarget = `http://127.0.0.1:${serverPort}`;
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      'monaco-editor/esm/vs/editor/editor.api': path.resolve(
+        import.meta.dirname,
+        'node_modules/monaco-editor/esm/vs/editor/editor.main.js',
+      ),
+    },
+  },
   server: {
     port: 5173,
     proxy: {

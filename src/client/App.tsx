@@ -15,6 +15,7 @@ import {selectedSampleAtom, vimModeAtom} from './state/editorAtoms';
 function StudioWorkspace() {
     const {
         status,
+        localSamples,
         editorRef,
         saveCurrent,
         handleEditorChange,
@@ -56,6 +57,7 @@ function StudioWorkspace() {
                         <TrackEditor
                             ref={editorRef}
                             vimMode={vimMode}
+                            localSamples={localSamples}
                             placeholderText="// Waiting for a .strudel track..."
                             onChange={handleEditorChange}
                             onSave={handleSave}

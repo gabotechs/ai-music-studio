@@ -1,16 +1,13 @@
 /**
- * Editable CodeMirror 6 editor for `.strudel` tracks with JavaScript syntax
- * highlighting, undo/redo history, and `Cmd/Ctrl+Enter` live evaluation.
+ * Editable Monaco Editor for `.strudel` tracks with TypeScript-powered
+ * IntelliSense (via `strudel.d.ts` stubs), inline JSDoc hover docs,
+ * optional Vim mode, and `Cmd/Ctrl+Enter` live evaluation.
  */
 import { type Ref, useEffect, useImperativeHandle, useRef } from 'react';
-import { Compartment, EditorState } from '@codemirror/state';
-import { drawSelection, EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { javascript } from '@codemirror/lang-javascript';
-import { lintGutter, lintKeymap, setDiagnostics } from '@codemirror/lint';
-import { oneDark } from '@codemirror/theme-one-dark';
-import { Vim, vim } from '@replit/codemirror-vim';
+import { initVimMode, VimMode, type VimModeInstance } from 'monaco-vim';
 import { errorToDiagnostics } from '../lib/diagnostics';
+import { ensureMonacoConfigured, monaco, updateMonacoLocalSamples } from '../lib/monaco';
+import { STRUDEL_CALLABLES } from '../lib/strudelTypes';
 
 const VIM_LEADER = '<Space>';
 
@@ -21,28 +18,16 @@ function installVimDefaults() {
   if (vimDefaultsInstalled) return;
   vimDefaultsInstalled = true;
 
-  const registerController = Vim.getRegisterController();
-  const originalPushText = registerController.pushText.bind(registerController);
-
-  registerController.pushText = (registerName, operator, text, linewise, blockwise) => {
-    originalPushText(registerName, operator, text, linewise, blockwise);
-    if (operator === 'yank' && text && typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(text).catch(() => {
-        // Ignore clipboard permission errors in restricted contexts.
-      });
-    }
-  };
-
-  Vim.defineEx('write', 'w', () => {
+  VimMode.Vim.defineEx('write', 'w', () => {
     activeVimSaveHandler?.();
   });
 
-  Vim.defineAction('saveTrack', () => {
+  VimMode.Vim.defineAction('saveTrack', () => {
     activeVimSaveHandler?.();
   });
 
-  Vim.map('jk', '<Esc>', 'insert');
-  Vim.mapCommand(`${VIM_LEADER}s`, 'action', 'saveTrack', {}, { context: 'normal' });
+  VimMode.Vim.map('jk', '<Esc>', 'insert');
+  VimMode.Vim.mapCommand(`${VIM_LEADER}s`, 'action', 'saveTrack', {}, { context: 'normal' });
 }
 
 export interface TrackEditorHandle {
@@ -61,6 +46,8 @@ export interface TrackEditorProps {
   placeholderText?: string;
   /** Enables optional Vim keybindings and motions when `true`. */
   vimMode?: boolean;
+  /** Loaded local/studio sample names for `s("...")` IntelliSense. */
+  localSamples?: string[];
   /** Called whenever the user edits the document. */
   onChange: (value: string) => void;
   /** Called when the user triggers save (`Cmd/Ctrl+S`, `:w`, `<leader>s`). */
@@ -69,100 +56,68 @@ export interface TrackEditorProps {
   onTogglePlay: (value: string) => void;
 }
 
-/** Renders an editable CodeMirror 6 Strudel code editor. */
+/** Renders an editable Monaco Strudel code editor. */
 export function TrackEditor({
   ref,
   placeholderText,
   vimMode = false,
+  localSamples = [],
   onChange,
   onSave,
   onTogglePlay,
 }: TrackEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const viewRef = useRef<EditorView | null>(null);
-  const vimCompartmentRef = useRef(new Compartment());
-  const vimModeRef = useRef(vimMode);
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const vimInstanceRef = useRef<VimModeInstance | null>(null);
   const syncingRef = useRef(false);
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSave);
   const onTogglePlayRef = useRef(onTogglePlay);
-  vimModeRef.current = vimMode;
   onChangeRef.current = onChange;
   onSaveRef.current = onSave;
   onTogglePlayRef.current = onTogglePlay;
 
-  const createState = (doc: string) =>
-    EditorState.create({
-      doc,
-      extensions: [
-        vimCompartmentRef.current.of(vimModeRef.current ? vim() : []),
-        drawSelection(),
-        lineNumbers(),
-        lintGutter(),
-        history(),
-        javascript(),
-        oneDark,
-        ...(placeholderText ? [placeholder(placeholderText)] : []),
-        keymap.of([
-          {
-            key: 'Mod-s',
-            preventDefault: true,
-            run: (v) => {
-              onSaveRef.current(v.state.doc.toString());
-              return true;
-            },
-          },
-          {
-            key: 'Mod-Enter',
-            run: (v) => {
-              onTogglePlayRef.current(v.state.doc.toString());
-              return true;
-            },
-          },
-          ...lintKeymap,
-          ...historyKeymap,
-          ...defaultKeymap,
-        ]),
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged && !syncingRef.current) {
-            onChangeRef.current(update.state.doc.toString());
-          }
-        }),
-        EditorView.theme({
-          '&': { height: '100%', fontSize: '13px' },
-          '.cm-scroller': { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' },
-        }),
-      ],
-    });
-
   useImperativeHandle(ref, () => ({
-    getValue: () => viewRef.current?.state.doc.toString() ?? '',
+    getValue: () => editorRef.current?.getValue() ?? '',
     setValue: (code, options) => {
-      const view = viewRef.current;
-      if (!view) return;
+      const editor = editorRef.current;
+      if (!editor) return;
 
-      if (options?.clearHistory) {
-        view.setState(createState(code));
-        return;
-      }
+      const model = editor.getModel();
+      if (!model) return;
 
-      const current = view.state.doc.toString();
-      if (code === current) return;
+      const current = model.getValue();
+      if (code === current && !options?.clearHistory) return;
 
       syncingRef.current = true;
       try {
-        view.dispatch({
-          changes: { from: 0, to: current.length, insert: code },
-        });
+        if (options?.clearHistory) {
+          const newModel = monaco.editor.createModel(code, 'javascript');
+          editor.setModel(newModel);
+          model.dispose();
+        } else {
+          model.setValue(code);
+        }
       } finally {
         syncingRef.current = false;
       }
     },
     setError: (err) => {
-      const view = viewRef.current;
-      if (!view) return;
-      const diagnostics = err ? errorToDiagnostics(err, view.state.doc) : [];
-      view.dispatch(setDiagnostics(view.state, diagnostics));
+      const editor = editorRef.current;
+      const model = editor?.getModel();
+      if (!model) return;
+
+      const diagnostics = err ? errorToDiagnostics(err, model.getValue()) : [];
+      const markers: monaco.editor.IMarkerData[] = diagnostics.map((d) => ({
+        startLineNumber: d.startLine,
+        startColumn: d.startColumn,
+        endLineNumber: d.endLine,
+        endColumn: Math.max(d.endColumn, d.startColumn + 1),
+        severity: monaco.MarkerSeverity.Error,
+        message: d.message,
+        source: d.source,
+      }));
+      monaco.editor.setModelMarkers(model, 'strudel', markers);
     },
   }));
 
@@ -170,44 +125,129 @@ export function TrackEditor({
     const container = containerRef.current;
     if (!container) return;
 
+    ensureMonacoConfigured();
     installVimDefaults();
 
+    const model = monaco.editor.createModel('', 'javascript');
+    const editor = monaco.editor.create(container, {
+      model,
+      theme: 'vs-dark',
+      automaticLayout: true,
+      fontSize: 13,
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+      tabSize: 2,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      padding: { top: 10, bottom: 10 },
+      quickSuggestions: {
+        other: true,
+        comments: false,
+        strings: true,
+      },
+      suggestOnTriggerCharacters: true,
+    });
+
+    editorRef.current = editor;
+
     const saveCurrent = () => {
-      const currentView = viewRef.current;
-      if (currentView) {
-        onSaveRef.current(currentView.state.doc.toString());
+      const currentEditor = editorRef.current;
+      if (currentEditor) {
+        onSaveRef.current(currentEditor.getValue());
       }
     };
     activeVimSaveHandler = saveCurrent;
 
-    const view = new EditorView({
-      state: createState(''),
-      parent: container,
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      onSaveRef.current(editor.getValue());
     });
 
-    viewRef.current = view;
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+      onTogglePlayRef.current(editor.getValue());
+    });
+
+    const changeDisposable = editor.onDidChangeModelContent((event) => {
+      if (syncingRef.current) return;
+
+      // Auto-insert `()` and open signature help when accepting a Strudel
+      // function/method completion (Monaco's TS service omits parentheses by default).
+      if (
+        !event.isUndoing &&
+        !event.isRedoing &&
+        event.changes.length === 1
+      ) {
+        const change = event.changes[0];
+        if (change.text.length > 1 && STRUDEL_CALLABLES.has(change.text)) {
+          const activeModel = editor.getModel();
+          if (activeModel) {
+            const endOffset = change.rangeOffset + change.text.length;
+            const endPos = activeModel.getPositionAt(endOffset);
+            const lineContent = activeModel.getLineContent(endPos.lineNumber);
+            const charAfter = lineContent[endPos.column - 1];
+            if (charAfter !== '(') {
+              syncingRef.current = true;
+              try {
+                editor.executeEdits('strudel-auto-parens', [
+                  {
+                    range: new monaco.Range(
+                      endPos.lineNumber,
+                      endPos.column,
+                      endPos.lineNumber,
+                      endPos.column,
+                    ),
+                    text: '()',
+                    forceMoveMarkers: true,
+                  },
+                ]);
+                editor.setPosition({
+                  lineNumber: endPos.lineNumber,
+                  column: endPos.column + 1,
+                });
+                editor.trigger('strudel', 'editor.action.triggerParameterHints', {});
+              } finally {
+                syncingRef.current = false;
+              }
+            }
+          }
+        }
+      }
+
+      onChangeRef.current(editor.getValue());
+    });
 
     return () => {
       if (activeVimSaveHandler === saveCurrent) {
         activeVimSaveHandler = null;
       }
-      viewRef.current = null;
-      view.destroy();
+      vimInstanceRef.current?.dispose();
+      vimInstanceRef.current = null;
+      changeDisposable.dispose();
+      const activeModel = editor.getModel();
+      editor.dispose();
+      activeModel?.dispose();
+      editorRef.current = null;
     };
-  }, []);
+  }, [placeholderText]);
 
   useEffect(() => {
-    const view = viewRef.current;
-    if (!view) return;
-    view.dispatch({
-      effects: vimCompartmentRef.current.reconfigure(vimMode ? vim() : []),
-    });
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    if (vimMode) {
+      if (!vimInstanceRef.current) {
+        vimInstanceRef.current = initVimMode(editor, null);
+      }
+    } else if (vimInstanceRef.current) {
+      vimInstanceRef.current.dispose();
+      vimInstanceRef.current = null;
+    }
   }, [vimMode]);
 
+  useEffect(() => {
+    ensureMonacoConfigured();
+    updateMonacoLocalSamples(localSamples);
+  }, [localSamples]);
+
   return (
-    <div
-      ref={containerRef}
-      className="h-full w-full overflow-hidden bg-[#282c34]"
-    />
+    <div ref={containerRef} className="h-full w-full overflow-hidden bg-zinc-900" />
   );
 }

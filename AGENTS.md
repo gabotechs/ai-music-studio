@@ -6,7 +6,7 @@ Guidance for AI agents working in the **ai-music-studio** repository.
 
 AI Music Studio is a local, Strudel-powered music studio combining:
 - A **Hono loopback server** (`src/server/server.ts`, default `http://127.0.0.1:4322`) that bridges the CLI, filesystem, sample library, and browser engine via HTTP JSON + Server-Sent Events (`GET /events`, `POST /ack`).
-- A **React + Vite studio UI** (`src/client/`) with CodeMirror 6 (`@strudel/web`, Tailwind CSS v4, Jotai state, waveform viewer, and sample editor/recorder).
+- A **React + Vite studio UI** (`src/client/`) with Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`, `@strudel/web`, Tailwind CSS v4, Jotai state, waveform viewer, and sample editor/recorder).
 - A **CLI** (`src/server/cli.ts`) for scaffolding projects and controlling playback (`new`, `start`, `play`, `stop`, `status`).
 - **Agent skills** (`.agents/skills/*/SKILL.md`) for Strudel composition, audio fetching/chopping/recording, and sample verification.
 
@@ -91,7 +91,8 @@ Read the relevant skill before performing music production, sampling, or Strudel
 
 - **Module system & TypeScript:** Pure ESM (`"type": "module"`), `strict: true`, `moduleResolution: "bundler"`. Keep shared request/response and SSE types in `src/shared/protocol.ts`.
 - **Server:** Loopback-only (`127.0.0.1`, port `STRUDEL_PORT` or `4322`). Keep filesystem access restricted to allowed workspace/studio directories.
-- **Client:** React 19, Tailwind CSS v4, Jotai for editor state, CodeMirror 6 for `.strudel` editing. Do not bypass `src/client/lib/api.ts` for server calls.
+- **Client:** React 19, Tailwind CSS v4, Jotai for editor state, Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`) for `.strudel` editing. Do not bypass `src/client/lib/api.ts` for server calls.
+- **Prefer open-source tooling:** Always prefer established, well-maintained open-source libraries and built-in platform capabilities over hand-rolling custom implementations (e.g., tokenizers, parsers, themes, or language services). Only write custom code when no suitable open-source solution exists or when thin glue is needed to integrate one.
 - **Testing:** Use `node:test` and `node:assert/strict` (run with `tsx --test`). Always run `npm test` and `npx tsc --noEmit` after making code changes.
 - **CLI:**: Contributions to the CLI should not be exposed through the main 
   package.json. The agents should interact with the CLI directly, not via `npm run` command prefixes.

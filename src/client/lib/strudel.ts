@@ -96,6 +96,15 @@ export async function playPatch(code: string): Promise<{ audioState: string; loc
   return { audioState: getAudioState(), localSamples };
 }
 
+/** Validates a `.strudel` patch (transpile + dry evaluate) without starting playback. */
+export async function validatePatch(code: string): Promise<void> {
+  lastEvalError = null;
+  await evaluate(code, false);
+  if (lastEvalError) {
+    throw lastEvalError;
+  }
+}
+
 /** Silences active Strudel playback (`hush()`). */
 export function stopPlayback(): string {
   hush();
