@@ -1,1 +1,8 @@
 @import "tailwindcss";
+
+.monaco-editor,
+.monaco-editor-background,
+.monaco-editor .margin {
+  --vscode-editor-background: #18181b;
+  background-color: #18181b !important;
+}
