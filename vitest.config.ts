@@ -8,6 +8,11 @@ export default mergeConfig(
       environment: 'jsdom',
       include: ['src/client/**/*.test.{ts,tsx}'],
       setupFiles: ['./src/client/test/setup.ts'],
+      server: {
+        deps: {
+          inline: [/@strudel\//, /@kabelsalat\//],
+        },
+      },
     },
   }),
 );
