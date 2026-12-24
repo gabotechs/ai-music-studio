@@ -114,6 +114,17 @@ describe('detectLoopLength', () => {
     };
     assert.equal(detectLoopLength(eightCycle), 8);
 
+    const sixteenCycle = (begin: number, end: number) => {
+      const haps: StrudelHap[] = [];
+      for (let c = Math.floor(begin); c < Math.ceil(end); c++) {
+        // Multi-section song (e.g. 16-bar arrangement) should not cap at 8 bars
+        const note = c % 16 === 15 ? 'g2' : 'c2';
+        haps.push(makeHap(c, c + 0.5, { s: 'sawtooth', note }));
+      }
+      return haps;
+    };
+    assert.equal(detectLoopLength(sixteenCycle), 16);
+
     const sixtyEightCycle = (begin: number, end: number) => {
       const haps: StrudelHap[] = [];
       for (let c = Math.floor(begin); c < Math.ceil(end); c++) {

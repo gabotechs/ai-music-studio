@@ -1,0 +1,178 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { useState } from 'react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SampleInfo } from '../../shared/protocol';
+import { parseSampleYaml } from '../../shared/sampleMetadata';
+import { commitSample, initSample } from '../../server/sampleStore';
+import { StudioContext, type StudioContextValue } from '../context/StudioContext';
+import { setupTestStudioServer, type TestStudioServer } from '../test/studioServerHelper';
+import { SampleEditor } from './SampleEditor';
+
+// Mock only the Web Audio / Canvas browser boundaries inside SampleEditor
+vi.mock('./WaveformViewer', () => ({
+  WaveformViewer: () => <div data-testid="waveform-viewer" />,
+}));
+vi.mock('./StrudelAuditionStrip', () => ({
+  StrudelAuditionStrip: () => <div data-testid="audition-strip" />,
+}));
+
+function SampleEditorHarness({
+  initialSample,
+  onClose = vi.fn(),
+  handleRefreshSamples = vi.fn().mockResolvedValue(undefined),
+}: {
+  initialSample: SampleInfo;
+  onClose?: () => void;
+  handleRefreshSamples?: () => Promise<void>;
+}) {
+  const [sample, setSample] = useState<SampleInfo | null>(initialSample);
+  const ctx = {
+    samplesRevision: 0,
+    handleRefreshSamples,
+  } as unknown as StudioContextValue;
+
+  if (!sample) return <div>Sample removed</div>;
+
+  return (
+    <StudioContext value={ctx}>
+      <SampleEditor
+        sample={sample}
+        onClose={onClose}
+        onSampleUpdated={(next) => setSample(next)}
+      />
+    </StudioContext>
+  );
+}
+
+async function seedProjectWithVersionedSample(studio: TestStudioServer): Promise<{
+  projectSamplesDir: string;
+  sample: SampleInfo;
+}> {
+  // Create a project via the real server and open its track so it becomes the active project
+  const createRes = await studio.app.request('/projects', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'test-song' }),
+  });
+  expect(createRes.status).toBe(201);
+  const { project } = (await createRes.json()) as { project: { entryFile: string } };
+
+  const openRes = await studio.app.request(`/file?path=${encodeURIComponent(project.entryFile)}`);
+  expect(openRes.status).toBe(200);
+
+  // Create a 2-version sample on disk using the real sampleStore
+  const projectSamplesDir = path.join(studio.projectsDir, 'test-song', 'samples');
+  const tmpWav = path.join(studio.studioHomeDir, 'seed.wav');
+  await fs.writeFile(tmpWav, Buffer.from('RIFF0000WAVEfmt '));
+  await initSample({
+    samplesDir: projectSamplesDir,
+    name: 'kick_punch',
+    wavPath: tmpWav,
+    displayName: 'Punchy Kick',
+    description: 'Initial recording',
+    revisionDescription: 'Raw take',
+  });
+  await commitSample({
+    samplesDir: projectSamplesDir,
+    name: 'kick_punch',
+    wavPath: tmpWav,
+    description: 'Trimmed + normalized',
+  });
+
+  // Fetch the SampleInfo from the real GET /project endpoint
+  const treeRes = await studio.app.request('/project');
+  expect(treeRes.status).toBe(200);
+  const tree = (await treeRes.json()) as { projectSamples: SampleInfo[] };
+  const sample = tree.projectSamples.find((s) => s.id === 'kick_punch');
+  expect(sample).toBeDefined();
+
+  return { projectSamplesDir, sample: sample! };
+}
+
+describe('SampleEditor (real server integration)', () => {
+  let studio: TestStudioServer;
+
+  beforeEach(async () => {
+    studio = await setupTestStudioServer();
+  });
+
+  afterEach(async () => {
+    await studio.cleanup();
+  });
+
+  it('switches active sample version on disk when clicking an older version card', async () => {
+    const user = userEvent.setup();
+    const { projectSamplesDir, sample } = await seedProjectWithVersionedSample(studio);
+    expect(sample.version).toBe(2);
+
+    render(<SampleEditorHarness initialSample={sample} />);
+
+    // v2 is initially active; v1 is clickable
+    const v1Button = screen.getByRole('button', { name: /v1/i });
+    const v2Button = screen.getByRole('button', { name: /v2/i });
+    expect(v2Button).toBeDisabled();
+    expect(v1Button).toBeEnabled();
+
+    await user.click(v1Button);
+
+    // UI refreshes from real GET /project and marks v1 as Active
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /v1.*active/i })).toBeDisabled();
+    });
+    expect(screen.getByRole('button', { name: /v2/i })).toBeEnabled();
+
+    // Verify the .yaml sidecar on disk was actually updated to version: 1
+    const yamlText = await fs.readFile(path.join(projectSamplesDir, 'kick_punch.yaml'), 'utf8');
+    const parsed = parseSampleYaml(yamlText, 'kick_punch');
+    expect(parsed.version).toBe(1);
+  });
+
+  it('persists edited sample metadata to the .yaml sidecar on disk', async () => {
+    const user = userEvent.setup();
+    const { projectSamplesDir, sample } = await seedProjectWithVersionedSample(studio);
+
+    render(<SampleEditorHarness initialSample={sample} />);
+
+    const nameInput = screen.getByLabelText(/^name$/i);
+    const descInput = screen.getByLabelText(/^description$/i);
+
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Tight 909 Kick');
+    await user.clear(descInput);
+    await user.type(descInput, 'Tuned to C2, crisp transient');
+    await user.click(screen.getByRole('button', { name: /save metadata/i }));
+
+    await waitFor(async () => {
+      const yamlText = await fs.readFile(path.join(projectSamplesDir, 'kick_punch.yaml'), 'utf8');
+      const parsed = parseSampleYaml(yamlText, 'kick_punch');
+      expect(parsed.name).toBe('Tight 909 Kick');
+      expect(parsed.description).toBe('Tuned to C2, crisp transient');
+    });
+  });
+
+  it('requires confirmation before deleting a sample from disk', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const { projectSamplesDir, sample } = await seedProjectWithVersionedSample(studio);
+
+    render(<SampleEditorHarness initialSample={sample} onClose={onClose} />);
+
+    // Clicking Delete opens confirmation modal without deleting yet
+    await user.click(screen.getByRole('button', { name: /^delete$/i }));
+    expect(screen.getByText(/delete sample/i)).toBeInTheDocument();
+
+    // Confirm deletion inside the confirmation dialog
+    const dialog = screen.getByRole('dialog', { name: /delete sample/i });
+    await user.click(within(dialog).getByRole('button', { name: /^delete$/i }));
+
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    const remaining = await fs.readdir(projectSamplesDir);
+    expect(remaining.filter((f) => f.startsWith('kick_punch'))).toEqual([]);
+  });
+});
