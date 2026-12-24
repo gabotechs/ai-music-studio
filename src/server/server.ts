@@ -962,8 +962,9 @@ export function createStudioServer({
     return c.json<SaveResponse>({ ok: true, file: target });
   });
 
-  // Serve built React app from dist/
-  app.use('/*', serveStatic({ root: './dist' }));
+  // Serve built React app from dist/ (resolved relative to package root, not cwd)
+  const distRoot = path.relative(process.cwd(), path.join(rootDir, 'dist'));
+  app.use('/*', serveStatic({ root: distRoot || '.' }));
 
   let server: ReturnType<typeof serve> | null = null;
   return {

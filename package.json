@@ -1,11 +1,38 @@
 {
   "name": "ai-music-studio",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
-  "description": "AI-driven music studio powered by Strudel",
+  "description": "An AI-native, local music production studio powered by Strudel",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gabotechs/ai-music-studio.git"
+  },
+  "homepage": "https://github.com/gabotechs/ai-music-studio#readme",
+  "bugs": {
+    "url": "https://github.com/gabotechs/ai-music-studio/issues"
+  },
+  "keywords": [
+    "ai",
+    "music",
+    "strudel",
+    "live-coding",
+    "audio",
+    "studio",
+    "agents"
+  ],
+  "bin": {
+    "ai-music-studio": "./dist/server/cli.js"
+  },
+  "files": [
+    "dist",
+    "samples",
+    ".agents/skills",
+    "README.md"
+  ],
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && tsc -p tsconfig.server.json",
+    "prepublishOnly": "npm run build && npm test",
     "dev": "tsx scripts/dev.ts",
     "dev:server": "tsx watch src/server/dev.ts",
     "dev:ui": "vite",
