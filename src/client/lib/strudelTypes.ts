@@ -50,7 +50,7 @@ interface Pattern {
 
   // --- Gain & Mixing ---
   /** Controls output volume (typically \`0\` to \`1\`, default \`0.8\`). */
-  gain(level: number | Pattern): Pattern;
+  gain(level: PatternInput): Pattern;
   /** Scales note velocity (multiplies with \`.gain()\`). */
   velocity(amount: number | Pattern): Pattern;
   /** Applies gain after effects processing. */
@@ -59,8 +59,10 @@ interface Pattern {
   pan(pos: number | Pattern): Pattern;
   /** Routes audio to a separate effect bus (prevents shared reverb/delay bleed). */
   orbit(bus: number | Pattern): Pattern;
+  /** Sidechain-ducks the target orbit(s) whenever this pattern triggers (e.g. \`2\` or \`"2:3"\`). */
+  duck(bus: PatternInput): Pattern;
   /** Sidechain-ducks the target orbit whenever this pattern triggers. */
-  duckorbit(bus: number): Pattern;
+  duckorbit(bus: PatternInput): Pattern;
   /** Sets the depth (\`0\`–\`1\`) of sidechain ducking on \`.duckorbit()\`. */
   duckdepth(amount: number): Pattern;
   /** Sets the recovery time in seconds for \`.duckorbit()\`. */
@@ -208,6 +210,10 @@ interface Pattern {
   /** Logs pattern events to the browser console as they trigger. */
   log(): Pattern;
 }
+
+// Strudel transpiles double-quoted and template strings into mini-notation Patterns,
+// allowing Pattern methods like \`"0.1 0.2".fast(4)\` to be chained directly on strings.
+interface String extends Omit<Pattern, 'slice' | 'sub'> {}
 
 // --- Core Pattern Constructors ---
 /** Creates a pattern of sound/sample names (alias for \`sound\`). */
