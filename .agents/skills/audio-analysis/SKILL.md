@@ -1,4 +1,5 @@
 ---
+
 name: audio-analysis
 description: Analyze rendered Strudel tracks, isolated melodies, and reference audio using section/BPM/key scanning, reference-vs-render A/B spectral/chroma comparison, time-series pitch/onset tracking, waveform+spectrogram PNG visualization, and multi-stem mix balance & masking reports.
 ---

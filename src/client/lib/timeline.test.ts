@@ -1,5 +1,6 @@
-import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { StrudelHap } from '@strudel/web';
 import {
   computeTimelineWindow,
   detectLoopLength,
@@ -7,7 +8,6 @@ import {
   formatTimelineSeconds,
   groupTimelineLanes,
 } from './timeline';
-import type { StrudelHap } from '@strudel/web';
 
 function makeHap(
   begin: number,
@@ -37,7 +37,13 @@ describe('extractTimelineEvents', () => {
 
     const events = extractTimelineEvents(haps);
     assert.equal(events.length, 3);
-    assert.deepEqual(events[0], { start: 0, end: 0.5, lane: 'bd', label: 'bd', color: undefined });
+    assert.deepEqual(events[0], {
+      start: 0,
+      end: 0.5,
+      lane: 'bd',
+      label: 'bd',
+      color: undefined,
+    });
     assert.deepEqual(events[1], {
       start: 0.5,
       end: 1.0,
@@ -144,7 +150,9 @@ describe('detectLoopLength', () => {
         // Intro (0..7): lead only; Verse+ (8..67): lead + bass (whose note depends on c % 8)
         haps.push(makeHap(c, c + 0.5, { s: 'blue-lead', note: `n${c % 8}` }));
         if (barInSong >= 8) {
-          haps.push(makeHap(c, c + 0.5, { s: 'bluebass_one', note: `b${c % 8}` }));
+          haps.push(
+            makeHap(c, c + 0.5, { s: 'bluebass_one', note: `b${c % 8}` }),
+          );
         }
       }
       return haps;

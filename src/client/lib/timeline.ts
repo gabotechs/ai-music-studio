@@ -35,8 +35,12 @@ const LANE_PALETTE = [
 ];
 
 function laneNameForValue(value: Record<string, unknown>): string {
-  const s = typeof value.s === 'string' && value.s.trim() ? value.s.trim() : null;
-  const bank = typeof value.bank === 'string' && value.bank.trim() ? value.bank.trim() : null;
+  const s =
+    typeof value.s === 'string' && value.s.trim() ? value.s.trim() : null;
+  const bank =
+    typeof value.bank === 'string' && value.bank.trim()
+      ? value.bank.trim()
+      : null;
   if (bank && s) return `${bank}:${s}`;
   if (s) return s;
   if (value.note !== undefined || value.freq !== undefined) return 'synth';
@@ -61,26 +65,34 @@ function labelForValue(value: Record<string, unknown>, lane: string): string {
 }
 
 /** Converts Strudel `Hap`s returned by `pattern.queryArc(...)` into normalized timeline events. */
-export function extractTimelineEvents(haps: readonly StrudelHap[]): TimelineEvent[] {
+export function extractTimelineEvents(
+  haps: readonly StrudelHap[],
+): TimelineEvent[] {
   const events: TimelineEvent[] = [];
   for (const hap of haps) {
     if (!hap || typeof hap.hasOnset !== 'function' || !hap.hasOnset()) continue;
     const start = Number(hap.whole?.begin);
     const rawEnd = Number(hap.whole?.end);
     const dur = Number(hap.duration);
-    const end = Number.isFinite(rawEnd) && rawEnd > start
-      ? rawEnd
-      : Number.isFinite(dur) && dur > 0
-        ? start + dur
-        : start + 0.125;
+    const end =
+      Number.isFinite(rawEnd) && rawEnd > start
+        ? rawEnd
+        : Number.isFinite(dur) && dur > 0
+          ? start + dur
+          : start + 0.125;
 
     if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
 
     const value =
-      hap.value && typeof hap.value === 'object' ? (hap.value as Record<string, unknown>) : {};
+      hap.value && typeof hap.value === 'object'
+        ? (hap.value as Record<string, unknown>)
+        : {};
     const lane = laneNameForValue(value);
     const label = labelForValue(value, lane);
-    const color = typeof value.color === 'string' && value.color.trim() ? value.color.trim() : undefined;
+    const color =
+      typeof value.color === 'string' && value.color.trim()
+        ? value.color.trim()
+        : undefined;
 
     events.push({ start, end, lane, label, color });
   }
@@ -88,7 +100,9 @@ export function extractTimelineEvents(haps: readonly StrudelHap[]): TimelineEven
 }
 
 /** Returns a deterministic list of lanes with assigned colors in order of first appearance. */
-export function groupTimelineLanes(events: readonly TimelineEvent[]): TimelineLane[] {
+export function groupTimelineLanes(
+  events: readonly TimelineEvent[],
+): TimelineLane[] {
   const seen = new Map<string, TimelineLane>();
   for (const ev of events) {
     if (!seen.has(ev.lane)) {
@@ -106,7 +120,10 @@ export function groupTimelineLanes(events: readonly TimelineEvent[]): TimelineLa
  * Computes the loop window `[0, windowCycles]` in cycles, the wrapped
  * playback position `loopPos`, and the normalized playhead ratio (`0..1`).
  */
-export function computeTimelineWindow(now: number, windowCycles: number): TimelineWindow {
+export function computeTimelineWindow(
+  now: number,
+  windowCycles: number,
+): TimelineWindow {
   const safeWindow = Math.max(1, windowCycles);
   const safeNow = Number.isFinite(now) && now >= 0 ? now : 0;
   const loopPos = safeNow % safeWindow;
@@ -116,7 +133,8 @@ export function computeTimelineWindow(now: number, windowCycles: number): Timeli
 
 const MAX_DETECT_CYCLES = 128;
 const VERIFY_WINDOW_CYCLES = 16;
-export const TIMELINE_DETECT_TOTAL_CYCLES = MAX_DETECT_CYCLES + VERIFY_WINDOW_CYCLES;
+export const TIMELINE_DETECT_TOTAL_CYCLES =
+  MAX_DETECT_CYCLES + VERIFY_WINDOW_CYCLES;
 
 /**
  * Detects the smallest repeating loop length (in cycles, up to 128) from an
@@ -131,7 +149,10 @@ export function detectLoopLengthFromEvents(
   if (allEvents.length === 0) return fallback;
 
   const buckets: string[][] = Array.from({ length: totalCycles }, () => []);
-  const laneSets: Set<string>[] = Array.from({ length: totalCycles }, () => new Set<string>());
+  const laneSets: Set<string>[] = Array.from(
+    { length: totalCycles },
+    () => new Set<string>(),
+  );
   for (const ev of allEvents) {
     const cycleIdx = Math.floor(ev.start + 1e-6);
     if (cycleIdx < 0 || cycleIdx >= totalCycles) continue;
@@ -141,7 +162,9 @@ export function detectLoopLengthFromEvents(
     laneSets[cycleIdx].add(ev.lane);
   }
 
-  const cycleSigs = buckets.map((b) => (b.length > 0 ? b.sort().join(';') : ''));
+  const cycleSigs = buckets.map((b) =>
+    b.length > 0 ? b.sort().join(';') : '',
+  );
 
   // Pass 1: exact per-cycle event match.
   for (let period = 1; period <= MAX_DETECT_CYCLES; period++) {
@@ -200,11 +223,17 @@ export function detectLoopLength(
 ): number {
   let allEvents: TimelineEvent[];
   try {
-    allEvents = extractTimelineEvents(queryArc(0, TIMELINE_DETECT_TOTAL_CYCLES));
+    allEvents = extractTimelineEvents(
+      queryArc(0, TIMELINE_DETECT_TOTAL_CYCLES),
+    );
   } catch {
     return fallback;
   }
-  return detectLoopLengthFromEvents(allEvents, TIMELINE_DETECT_TOTAL_CYCLES, fallback);
+  return detectLoopLengthFromEvents(
+    allEvents,
+    TIMELINE_DETECT_TOTAL_CYCLES,
+    fallback,
+  );
 }
 
 /** Formats a cycle position at `cps` cycles/sec as `MM:SS.d`. */

@@ -21,5 +21,7 @@ export async function findChrome(): Promise<string> {
       return candidate;
     } catch {}
   }
-  throw new Error('Could not find Chrome/Chromium. Set CHROME_PATH to your browser binary.');
+  throw new Error(
+    'Could not find Chrome/Chromium. Set CHROME_PATH to your browser binary.',
+  );
 }

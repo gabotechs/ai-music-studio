@@ -112,6 +112,7 @@ ai-music-studio/
 ### Local Sample Resolution
 
 Drop any `.wav`, `.mp3`, `.ogg`, `.flac`, `.m4a`, or `.webm` file into either:
+
 - **`samples/`** (shared across all projects), or
 - **`projects/<name>/samples/`** (scoped to that project; overrides any shared sample with the same name).
 
@@ -119,7 +120,7 @@ The server dynamically generates `http://127.0.0.1:4322/samples/strudel.json` an
 
 ```js
 // Plays projects/<name>/samples/ping.wav (or falls back to samples/ping.wav)
-s("ping*4").gain(0.45)
+s('ping*4').gain(0.45);
 ```
 
 ## Runtime Modules

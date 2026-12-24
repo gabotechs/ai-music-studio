@@ -2,14 +2,15 @@
  * Top studio header bar showing transport status, Web Audio state,
  * one-click microphone sample recording, and playback/unlock controls.
  */
-import { useState } from 'react';
+
+import { useAtom } from 'jotai';
 import { Disc3, Mic, Play, Save, Square, Volume2, VolumeX } from 'lucide-react';
+import { useState } from 'react';
 import type { SampleScope } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
 import { useAudioRecorder } from '../hooks/useAudioRecorder';
 import { uploadRecordedSample } from '../lib/api';
-import {useAtom} from "jotai";
-import {vimModeAtom} from "../state/editorAtoms.ts";
+import { vimModeAtom } from '../state/editorAtoms.ts';
 
 function formatElapsed(ms: number): string {
   const totalSec = ms / 1000;
@@ -58,13 +59,17 @@ export function StudioHeader() {
 
       setSavingSample(true);
       try {
-        const hasProject = Boolean(activeFile && /[\\/]projects[\\/]/.test(activeFile));
+        const hasProject = Boolean(
+          activeFile && /[\\/]projects[\\/]/.test(activeFile),
+        );
         const scope: SampleScope = hasProject ? 'project' : 'shared';
         const name = nextRecordingName(localSamples);
         await uploadRecordedSample(wavBlob, name, scope, name, '');
         await handleRefreshSamples();
       } catch (err) {
-        setRecordError(err instanceof Error ? err.message : 'Failed to save recording');
+        setRecordError(
+          err instanceof Error ? err.message : 'Failed to save recording',
+        );
       } finally {
         setSavingSample(false);
       }
@@ -76,7 +81,9 @@ export function StudioHeader() {
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900/80 px-4 py-3">
       <div className="flex items-center gap-3">
-        <Disc3 className={`h-5 w-5 text-emerald-400 ${status === 'playing' ? 'animate-spin' : ''}`} />
+        <Disc3
+          className={`h-5 w-5 text-emerald-400 ${status === 'playing' ? 'animate-spin' : ''}`}
+        />
         <span className="font-semibold tracking-tight">AI Music Studio</span>
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
@@ -87,7 +94,11 @@ export function StudioHeader() {
                 : 'bg-zinc-800 text-zinc-300'
           }`}
         >
-          {status === 'playing' ? <Play className="h-3 w-3" /> : <Square className="h-3 w-3" />}
+          {status === 'playing' ? (
+            <Play className="h-3 w-3" />
+          ) : (
+            <Square className="h-3 w-3" />
+          )}
           {status}
         </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-0.5 text-xs text-zinc-300">
@@ -108,21 +119,26 @@ export function StudioHeader() {
         )}
 
         <button
-            type="button"
-            onClick={() => setVimMode((prev) => !prev)}
-            aria-pressed={vimMode}
-            title="Toggle Vim motions in the editor"
-            className={`rounded px-2 py-0.5 font-mono text-[11px] font-medium transition-colors ${
-                vimMode
-                    ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/30'
-                    : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
-            }`}
+          type="button"
+          onClick={() => setVimMode((prev) => !prev)}
+          aria-pressed={vimMode}
+          title="Toggle Vim motions in the editor"
+          className={`rounded px-2 py-0.5 font-mono text-[11px] font-medium transition-colors ${
+            vimMode
+              ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40 hover:bg-emerald-500/30'
+              : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200'
+          }`}
         >
           VIM
         </button>
         {recorder.state === 'recording' && (
+          // biome-ignore lint/a11y/useSemanticElements: custom-styled gradient level bar
           <div
+            role="meter"
             aria-label="Microphone input level"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(recorder.level * 100)}
             className="h-2 w-20 overflow-hidden rounded-full bg-zinc-800"
           >
             <div
@@ -145,7 +161,9 @@ export function StudioHeader() {
           {recorder.state === 'recording' ? (
             <>
               <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
-              <span className="font-mono">{formatElapsed(recorder.elapsedMs)}</span>
+              <span className="font-mono">
+                {formatElapsed(recorder.elapsedMs)}
+              </span>
             </>
           ) : recorder.state === 'processing' || savingSample ? (
             <>
@@ -162,6 +180,7 @@ export function StudioHeader() {
 
         {audioState !== 'running' && (
           <button
+            type="button"
             onClick={handleUnlock}
             className="rounded-md bg-amber-500/20 px-3 py-1 text-xs font-medium text-amber-300 hover:bg-amber-500/30"
           >
@@ -170,6 +189,7 @@ export function StudioHeader() {
         )}
         {dirty && (
           <button
+            type="button"
             onClick={saveCurrent}
             className="inline-flex items-center gap-1 rounded-md bg-emerald-500/25 px-3 py-1 text-xs font-medium text-emerald-200 hover:bg-emerald-500/35"
           >
@@ -178,6 +198,7 @@ export function StudioHeader() {
           </button>
         )}
         <button
+          type="button"
           onClick={evaluateCurrent}
           className="inline-flex items-center gap-1 rounded-md bg-zinc-800 px-3 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
         >
@@ -186,6 +207,7 @@ export function StudioHeader() {
         </button>
         {status === 'playing' && (
           <button
+            type="button"
             onClick={handleStop}
             className="inline-flex items-center gap-1 rounded-md bg-zinc-800 px-3 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700"
           >

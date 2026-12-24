@@ -29,7 +29,9 @@ export async function sendAck(payload: EngineAck): Promise<void> {
 
 /** Fetches a headless render job from `GET /render/:id/job`. */
 export async function fetchRenderJob(id: string): Promise<RenderJob> {
-  const res = await fetch(`/render/${encodeURIComponent(id)}/job`, { cache: 'no-store' });
+  const res = await fetch(`/render/${encodeURIComponent(id)}/job`, {
+    cache: 'no-store',
+  });
   if (!res.ok) {
     throw new Error(`Failed to fetch render job (${res.status})`);
   }
@@ -37,7 +39,10 @@ export async function fetchRenderJob(id: string): Promise<RenderJob> {
 }
 
 /** Uploads a rendered `.wav` buffer to `POST /render/:id`. */
-export async function uploadRenderWav(id: string, wav: ArrayBuffer): Promise<void> {
+export async function uploadRenderWav(
+  id: string,
+  wav: ArrayBuffer,
+): Promise<void> {
   await fetch(`/render/${encodeURIComponent(id)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'audio/wav' },
@@ -46,7 +51,10 @@ export async function uploadRenderWav(id: string, wav: ArrayBuffer): Promise<voi
 }
 
 /** Reports a render failure to `POST /render/:id`. */
-export async function uploadRenderError(id: string, error: string): Promise<void> {
+export async function uploadRenderError(
+  id: string,
+  error: string,
+): Promise<void> {
   await fetch(`/render/${encodeURIComponent(id)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -55,7 +63,9 @@ export async function uploadRenderError(id: string, error: string): Promise<void
 }
 
 /** Fetches a `.strudel` file from `GET /file?path=...`, or returns `null` if unavailable. */
-export async function fetchTrackFile(path: string): Promise<FileResponse | null> {
+export async function fetchTrackFile(
+  path: string,
+): Promise<FileResponse | null> {
   try {
     const res = await fetch(`/file?path=${encodeURIComponent(path)}`);
     if (!res.ok) return null;
@@ -123,21 +133,28 @@ export async function fetchProjects(): Promise<ProjectsListResponse | null> {
 }
 
 /** Scaffolds a new song project under `projects/<slug>/` via `POST /projects`. */
-export async function createProject(body: CreateProjectRequest): Promise<CreateProjectResponse> {
+export async function createProject(
+  body: CreateProjectRequest,
+): Promise<CreateProjectResponse> {
   const res = await fetch('/projects', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const data = (await res.json().catch(() => null)) as CreateProjectResponse | ErrorResponse | null;
-  if (!res.ok || !data || !data.ok) {
+  const data = (await res.json().catch(() => null)) as
+    | CreateProjectResponse
+    | ErrorResponse
+    | null;
+  if (!res.ok || !data?.ok) {
     throw new Error(data && !data.ok ? data.error : 'Failed to create project');
   }
   return data;
 }
 
 /** Creates or updates a sample's `.yaml` metadata sidecar via `POST /samples/metadata`. */
-export async function updateSampleMetadata(body: UpdateSampleMetadataRequest): Promise<void> {
+export async function updateSampleMetadata(
+  body: UpdateSampleMetadataRequest,
+): Promise<void> {
   const res = await fetch('/samples/metadata', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -163,7 +180,9 @@ export async function deleteSample(body: DeleteSampleRequest): Promise<void> {
 }
 
 /** Switches a sample's active version via `POST /samples/version`. */
-export async function setSampleVersion(body: SetSampleVersionRequest): Promise<void> {
+export async function setSampleVersion(
+  body: SetSampleVersionRequest,
+): Promise<void> {
   const res = await fetch('/samples/version', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

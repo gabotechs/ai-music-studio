@@ -6,17 +6,17 @@
  * commands to the connected browser engine via SSE (`/events`), and waits for
  * evaluation + audio status acknowledgements via `POST /ack`.
  */
+
+import { type ChildProcess, spawn } from 'node:child_process';
+import { type FSWatcher, watch } from 'node:fs';
 import fs from 'node:fs/promises';
-import { watch, type FSWatcher } from 'node:fs';
-import { spawn, type ChildProcess } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Hono } from 'hono';
-import { streamSSE, type SSEStreamingApi } from 'hono/streaming';
-import { findChrome } from './chrome.ts';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { Hono } from 'hono';
+import { type SSEStreamingApi, streamSSE } from 'hono/streaming';
 import type {
   CreateProjectRequest,
   CreateProjectResponse,
@@ -26,10 +26,10 @@ import type {
   FileResponse,
   PlayCommand,
   PlayRequest,
-  RenderJob,
-  RenderRequest,
   ProjectsListResponse,
   ProjectTreeResponse,
+  RenderJob,
+  RenderRequest,
   SampleInfo,
   SampleMap,
   SampleScope,
@@ -43,6 +43,9 @@ import type {
   UpdateSampleMetadataRequest,
 } from '../shared/protocol.ts';
 import { parseSampleYaml } from '../shared/sampleMetadata.ts';
+import { findChrome } from './chrome.ts';
+import { getStudioHomeDir } from './paths.ts';
+import { createProject, listProjects, ProjectError } from './projects.ts';
 import {
   deleteSample as deleteStoredSample,
   initSample,
@@ -50,8 +53,6 @@ import {
   setActiveSampleVersion,
   updateSampleMetadata as updateStoredSampleMetadata,
 } from './sampleStore.ts';
-import { getStudioHomeDir } from './paths.ts';
-import { createProject, listProjects, ProjectError } from './projects.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..', '..');
@@ -68,11 +69,15 @@ const AUDIO_MIME: Record<string, string> = {
 };
 
 /** Scans a single samples directory (flat files + versioned `.yaml` + 1-level kit folders) into `map`. */
-async function scanSampleDir(dir: string, urlPrefix: string, map: SampleMap): Promise<void> {
-  let entries;
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
-  } catch {
+async function scanSampleDir(
+  dir: string,
+  urlPrefix: string,
+  map: SampleMap,
+): Promise<void> {
+  const entries = await fs
+    .readdir(dir, { withFileTypes: true })
+    .catch(() => null);
+  if (!entries) {
     return;
   }
 
@@ -84,7 +89,10 @@ async function scanSampleDir(dir: string, urlPrefix: string, map: SampleMap): Pr
     if (path.extname(entry.name).toLowerCase() !== '.yaml') continue;
     const id = path.basename(entry.name, '.yaml');
     try {
-      const parsed = parseSampleYaml(await fs.readFile(path.join(dir, entry.name), 'utf8'), id);
+      const parsed = parseSampleYaml(
+        await fs.readFile(path.join(dir, entry.name), 'utf8'),
+        id,
+      );
       if (parsed.versions && parsed.versions.length > 0) {
         for (const v of parsed.versions) {
           if (v.path) claimedFiles.add(v.path);
@@ -114,7 +122,10 @@ async function scanSampleDir(dir: string, urlPrefix: string, map: SampleMap): Pr
       }
     } else if (entry.isDirectory()) {
       const files = (await fs.readdir(path.join(dir, entry.name)))
-        .filter((f) => !f.startsWith('.') && AUDIO_EXTS.has(path.extname(f).toLowerCase()))
+        .filter(
+          (f) =>
+            !f.startsWith('.') && AUDIO_EXTS.has(path.extname(f).toLowerCase()),
+        )
         .sort();
       if (files.length > 0) {
         map[entry.name] = files.map((f) => `${urlPrefix}${entry.name}/${f}`);
@@ -124,11 +135,15 @@ async function scanSampleDir(dir: string, urlPrefix: string, map: SampleMap): Pr
 }
 
 /** Scans a samples directory and returns `SampleInfo[]` enriched with `.yaml` metadata. */
-async function listSampleInfos(dir: string, urlPrefix: string, scope: SampleScope): Promise<SampleInfo[]> {
-  let entries;
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
-  } catch {
+async function listSampleInfos(
+  dir: string,
+  urlPrefix: string,
+  scope: SampleScope,
+): Promise<SampleInfo[]> {
+  const entries = await fs
+    .readdir(dir, { withFileTypes: true })
+    .catch(() => null);
+  if (!entries) {
     return [];
   }
 
@@ -142,7 +157,10 @@ async function listSampleInfos(dir: string, urlPrefix: string, scope: SampleScop
     if (path.extname(entry.name).toLowerCase() !== '.yaml') continue;
     const id = path.basename(entry.name, '.yaml');
     try {
-      const parsed = parseSampleYaml(await fs.readFile(path.join(dir, entry.name), 'utf8'), id);
+      const parsed = parseSampleYaml(
+        await fs.readFile(path.join(dir, entry.name), 'utf8'),
+        id,
+      );
       if (!parsed.versions || parsed.versions.length === 0) continue;
       for (const v of parsed.versions) {
         if (v.path) claimedFiles.add(v.path);
@@ -240,7 +258,7 @@ async function listSampleInfos(dir: string, urlPrefix: string, scope: SampleScop
  */
 async function buildSampleMap(
   baseUrl: string,
-  activeFile: string | null,
+  _activeFile: string | null,
   project: { projectName: string; dir: string } | null,
 ): Promise<SampleMap> {
   const map: SampleMap = { _base: `${baseUrl}/samples/` };
@@ -270,7 +288,9 @@ export function createStudioServer({
   studioHomeDir,
   onClientDisconnect,
 }: StudioServerOptions = {}) {
-  const resolvedStudioHomeDir = studioHomeDir ? path.resolve(studioHomeDir) : getStudioHomeDir();
+  const resolvedStudioHomeDir = studioHomeDir
+    ? path.resolve(studioHomeDir)
+    : getStudioHomeDir();
   const projectsDir = path.join(resolvedStudioHomeDir, 'projects');
 
   /** Returns true if `target` is inside the studio data directory or the repo workspace. */
@@ -286,7 +306,9 @@ export function createStudioServer({
    * If `activeFile` lives inside `projects/<name>/...`, returns the project's
    * name and its local `samples/` directory path.
    */
-  function resolveActiveProjectSamples(activeFile: string | null): { projectName: string; dir: string } | null {
+  function resolveActiveProjectSamples(
+    activeFile: string | null,
+  ): { projectName: string; dir: string } | null {
     if (!activeFile) return null;
     const resolved = path.resolve(rootDir, activeFile);
     if (!resolved.startsWith(projectsDir + path.sep)) return null;
@@ -298,7 +320,10 @@ export function createStudioServer({
 
   const app = new Hono();
   let client: SSEStreamingApi | null = null;
-  const pending = new Map<string, { resolve: (ack: EngineAck) => void; timer: NodeJS.Timeout }>();
+  const pending = new Map<
+    string,
+    { resolve: (ack: EngineAck) => void; timer: NodeJS.Timeout }
+  >();
   const pendingRenders = new Map<
     string,
     {
@@ -381,7 +406,9 @@ export function createStudioServer({
     timeoutMs = 10000,
   ): Promise<EngineAck> {
     if (!client) {
-      return Promise.reject(new Error('No browser engine connected. Run studio:start first.'));
+      return Promise.reject(
+        new Error('No browser engine connected. Run studio:start first.'),
+      );
     }
     const activeClient = client;
     const id = String(++seq);
@@ -396,7 +423,10 @@ export function createStudioServer({
     });
   }
 
-  function broadcast(event: StudioEventName, payload: Record<string, unknown>): void {
+  function broadcast(
+    event: StudioEventName,
+    payload: Record<string, unknown>,
+  ): void {
     if (!client) return;
     client.writeSSE({ event, data: JSON.stringify(payload) }).catch(() => {});
   }
@@ -455,20 +485,29 @@ export function createStudioServer({
     const rawScope = String(formData.get('scope') ?? 'project');
 
     if (!(audio instanceof File) || audio.size === 0) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Missing recorded audio file' }, 400);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Missing recorded audio file' },
+        400,
+      );
     }
 
     const sanitizedName = sanitizeSampleId(rawName);
     if (!sanitizedName) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample name' }, 400);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Invalid sample name' },
+        400,
+      );
     }
 
     const project = resolveActiveProjectSamples(state.activeFile);
-    const scope: SampleScope = rawScope === 'project' && project ? 'project' : 'shared';
+    const scope: SampleScope =
+      rawScope === 'project' && project ? 'project' : 'shared';
     const targetDir = scope === 'project' && project ? project.dir : samplesDir;
 
     const bytes = new Uint8Array(await audio.arrayBuffer());
-    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-music-studio-upload-'));
+    const tmpDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'ai-music-studio-upload-'),
+    );
     const tmpWav = path.join(tmpDir, `${sanitizedName}.wav`);
     try {
       await fs.writeFile(tmpWav, bytes);
@@ -496,11 +535,15 @@ export function createStudioServer({
     const body = await c.req.json<UpdateSampleMetadataRequest>();
     const sanitizedId = sanitizeSampleId(String(body.id ?? ''));
     if (!sanitizedId) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample id' }, 400);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Invalid sample id' },
+        400,
+      );
     }
 
     const project = resolveActiveProjectSamples(state.activeFile);
-    const scope: SampleScope = body.scope === 'project' && project ? 'project' : 'shared';
+    const scope: SampleScope =
+      body.scope === 'project' && project ? 'project' : 'shared';
     const targetDir = scope === 'project' && project ? project.dir : samplesDir;
 
     await updateStoredSampleMetadata({
@@ -518,11 +561,15 @@ export function createStudioServer({
     const body = await c.req.json<DeleteSampleRequest>();
     const sanitizedId = sanitizeSampleId(String(body.id ?? ''));
     if (!sanitizedId) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample id' }, 400);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Invalid sample id' },
+        400,
+      );
     }
 
     const project = resolveActiveProjectSamples(state.activeFile);
-    const scope: SampleScope = body.scope === 'project' && project ? 'project' : 'shared';
+    const scope: SampleScope =
+      body.scope === 'project' && project ? 'project' : 'shared';
     const targetDir = scope === 'project' && project ? project.dir : samplesDir;
 
     await deleteStoredSample(targetDir, sanitizedId);
@@ -541,11 +588,15 @@ export function createStudioServer({
     const sanitizedId = sanitizeSampleId(String(body.id ?? ''));
     const version = Number(body.version);
     if (!sanitizedId || !Number.isInteger(version) || version < 1) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Invalid sample id or version' }, 400);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Invalid sample id or version' },
+        400,
+      );
     }
 
     const project = resolveActiveProjectSamples(state.activeFile);
-    const scope: SampleScope = body.scope === 'project' && project ? 'project' : 'shared';
+    const scope: SampleScope =
+      body.scope === 'project' && project ? 'project' : 'shared';
     const targetDir = scope === 'project' && project ? project.dir : samplesDir;
 
     try {
@@ -558,7 +609,11 @@ export function createStudioServer({
       return c.json({ ok: true, ...res });
     } catch (err) {
       return c.json<ErrorResponse>(
-        { ok: false, error: err instanceof Error ? err.message : 'Failed to switch version' },
+        {
+          ok: false,
+          error:
+            err instanceof Error ? err.message : 'Failed to switch version',
+        },
         400,
       );
     }
@@ -574,7 +629,10 @@ export function createStudioServer({
         const entries = await fs.readdir(projectRoot, { withFileTypes: true });
         for (const entry of entries) {
           if (entry.isFile() && entry.name.endsWith('.strudel')) {
-            tracks.push({ name: entry.name, file: path.join(projectRoot, entry.name) });
+            tracks.push({
+              name: entry.name,
+              file: path.join(projectRoot, entry.name),
+            });
           }
         }
         tracks.sort((a, b) => a.name.localeCompare(b.name));
@@ -585,7 +643,11 @@ export function createStudioServer({
 
     const [projectSamples, sharedSamples] = await Promise.all([
       project
-        ? listSampleInfos(project.dir, `__project/${project.projectName}/`, 'project')
+        ? listSampleInfos(
+            project.dir,
+            `__project/${project.projectName}/`,
+            'project',
+          )
         : Promise.resolve([]),
       listSampleInfos(samplesDir, '', 'shared'),
     ]);
@@ -601,7 +663,8 @@ export function createStudioServer({
 
   app.get('/projects', async (c) => {
     const projects = await listProjects(projectsDir);
-    const activeProject = resolveActiveProjectSamples(state.activeFile)?.projectName ?? null;
+    const activeProject =
+      resolveActiveProjectSamples(state.activeFile)?.projectName ?? null;
     c.header('Cache-Control', 'no-store');
     return c.json<ProjectsListResponse>({
       ok: true,
@@ -617,7 +680,10 @@ export function createStudioServer({
       return c.json<CreateProjectResponse>({ ok: true, project }, 201);
     } catch (err) {
       if (err instanceof ProjectError) {
-        return c.json<ErrorResponse>({ ok: false, error: err.message }, err.status);
+        return c.json<ErrorResponse>(
+          { ok: false, error: err.message },
+          err.status,
+        );
       }
       return c.json<ErrorResponse>(
         { ok: false, error: err instanceof Error ? err.message : String(err) },
@@ -661,7 +727,7 @@ export function createStudioServer({
     if (typeof ack.playing === 'boolean') state.playing = ack.playing;
     if (ack.activeFile !== undefined) state.activeFile = ack.activeFile;
     if (ack.localSamples) state.localSamples = ack.localSamples;
-    state.error = ack.ok ? null : (ack.error || 'Unknown error');
+    state.error = ack.ok ? null : ack.error || 'Unknown error';
 
     const entry = pending.get(ack.id);
     if (entry) {
@@ -673,7 +739,8 @@ export function createStudioServer({
   });
 
   app.get('/status', (c) => {
-    const activeProject = resolveActiveProjectSamples(state.activeFile)?.projectName ?? null;
+    const activeProject =
+      resolveActiveProjectSamples(state.activeFile)?.projectName ?? null;
     const status: StudioStatus = { ...state, activeProject, projectsDir };
     return c.json(status);
   });
@@ -686,7 +753,10 @@ export function createStudioServer({
       code = await fs.readFile(resolvedFile, 'utf8');
     }
     if (!code) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Missing "code" or "file"' }, 400);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Missing "code" or "file"' },
+        400,
+      );
     }
     // Update activeFile before pushing SSE so `/samples/strudel.json` resolves project-local samples.
     state.activeFile = resolvedFile;
@@ -696,7 +766,10 @@ export function createStudioServer({
       const ack = await sendCommand('play', { code, file: resolvedFile });
       return c.json(ack, ack.ok ? 200 : 422);
     } catch (err) {
-      return c.json<ErrorResponse>({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
+      return c.json<ErrorResponse>(
+        { ok: false, error: err instanceof Error ? err.message : String(err) },
+        500,
+      );
     }
   });
 
@@ -705,7 +778,10 @@ export function createStudioServer({
       const ack = await sendCommand('stop', {}, 5000);
       return c.json(ack, ack.ok ? 200 : 500);
     } catch (err) {
-      return c.json<ErrorResponse>({ ok: false, error: err instanceof Error ? err.message : String(err) }, 500);
+      return c.json<ErrorResponse>(
+        { ok: false, error: err instanceof Error ? err.message : String(err) },
+        500,
+      );
     }
   });
 
@@ -717,7 +793,10 @@ export function createStudioServer({
       code = await fs.readFile(resolvedFile, 'utf8');
     }
     if (!code) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Missing "code" or "file"' }, 400);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Missing "code" or "file"' },
+        400,
+      );
     }
 
     const rawDuration =
@@ -733,7 +812,9 @@ export function createStudioServer({
 
     const id = String(++seq);
     const job: RenderJob = { id, code, file: resolvedFile, durationSec };
-    const profileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-music-studio-render-'));
+    const profileDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'ai-music-studio-render-'),
+    );
     let chromeProc: ChildProcess | undefined;
 
     try {
@@ -741,10 +822,17 @@ export function createStudioServer({
       const renderUrl = `http://${host}:${port}/?renderId=${encodeURIComponent(id)}`;
 
       const wav = await new Promise<ArrayBuffer>((resolve, reject) => {
-        const timeoutMs = Math.max(30000, Math.ceil(durationSec * 1000) + 20000);
+        const timeoutMs = Math.max(
+          30000,
+          Math.ceil(durationSec * 1000) + 20000,
+        );
         const timer = setTimeout(() => {
           pendingRenders.delete(id);
-          reject(new Error(`Timed out waiting for headless render (${durationSec}s)`));
+          reject(
+            new Error(
+              `Timed out waiting for headless render (${durationSec}s)`,
+            ),
+          );
         }, timeoutMs);
         pendingRenders.set(id, { job, resolve, reject, timer });
 
@@ -793,7 +881,10 @@ export function createStudioServer({
     const id = c.req.param('id');
     const entry = pendingRenders.get(id);
     if (!entry) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Unknown or expired render id' }, 404);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Unknown or expired render id' },
+        404,
+      );
     }
     return c.json(entry.job);
   });
@@ -802,13 +893,19 @@ export function createStudioServer({
     const id = c.req.param('id');
     const entry = pendingRenders.get(id);
     if (!entry) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Unknown or expired render id' }, 404);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Unknown or expired render id' },
+        404,
+      );
     }
     clearTimeout(entry.timer);
     pendingRenders.delete(id);
 
     const contentType = c.req.header('content-type') || '';
-    if (contentType.includes('audio/wav') || contentType.includes('application/octet-stream')) {
+    if (
+      contentType.includes('audio/wav') ||
+      contentType.includes('application/octet-stream')
+    ) {
       const wav = await c.req.arrayBuffer();
       entry.resolve(wav);
       return c.json({ ok: true });
@@ -822,11 +919,17 @@ export function createStudioServer({
   app.get('/file', async (c) => {
     const reqPath = c.req.query('path');
     if (!reqPath) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Missing "path" query parameter' }, 400);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Missing "path" query parameter' },
+        400,
+      );
     }
     const target = path.resolve(rootDir, reqPath);
     if (!isAllowedWorkspacePath(target)) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Refusing to read outside the studio workspace' }, 403);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Refusing to read outside the studio workspace' },
+        403,
+      );
     }
     try {
       const code = await fs.readFile(target, 'utf8');
@@ -842,11 +945,17 @@ export function createStudioServer({
   app.post('/save', async (c) => {
     const body = await c.req.json<SaveRequest>();
     if (!body.file || typeof body.code !== 'string') {
-      return c.json<ErrorResponse>({ ok: false, error: 'Missing "file" or "code"' }, 400);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Missing "file" or "code"' },
+        400,
+      );
     }
     const target = path.resolve(body.file);
     if (!isAllowedWorkspacePath(target)) {
-      return c.json<ErrorResponse>({ ok: false, error: 'Refusing to write outside the studio workspace' }, 403);
+      return c.json<ErrorResponse>(
+        { ok: false, error: 'Refusing to write outside the studio workspace' },
+        403,
+      );
     }
     lastSyncedCode = body.code;
     await fs.writeFile(target, body.code, 'utf8');
@@ -861,7 +970,9 @@ export function createStudioServer({
     app,
     start: () =>
       new Promise<{ host: string; port: number }>((resolve) => {
-        server = serve({ fetch: app.fetch, hostname: host, port }, () => resolve({ host, port }));
+        server = serve({ fetch: app.fetch, hostname: host, port }, () =>
+          resolve({ host, port }),
+        );
       }),
     close: () =>
       new Promise<void>((resolve) => {

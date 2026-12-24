@@ -3,8 +3,9 @@
  * playhead animation, audio stats (duration, sample rate, peak dBFS), and
  * play/stop preview controls.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+
 import { Play, Square } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface WaveformViewerProps {
   /** Audio URL to fetch, decode, and play. */
@@ -35,7 +36,10 @@ function drawWaveform(
   const height = canvas.clientHeight;
   if (width === 0 || height === 0) return;
 
-  if (canvas.width !== Math.floor(width * dpr) || canvas.height !== Math.floor(height * dpr)) {
+  if (
+    canvas.width !== Math.floor(width * dpr) ||
+    canvas.height !== Math.floor(height * dpr)
+  ) {
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
   }
@@ -92,7 +96,11 @@ function drawWaveform(
   ctx.restore();
 }
 
-export function WaveformViewer({ url, label = 'Waveform', onError }: WaveformViewerProps) {
+export function WaveformViewer({
+  url,
+  label = 'Waveform',
+  onError,
+}: WaveformViewerProps) {
   const [stats, setStats] = useState<AudioStats | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -152,7 +160,9 @@ export function WaveformViewer({ url, label = 'Waveform', onError }: WaveformVie
         }
       } catch (err) {
         if (!cancelled) {
-          onErrorRef.current?.(err instanceof Error ? err.message : 'Failed to decode waveform');
+          onErrorRef.current?.(
+            err instanceof Error ? err.message : 'Failed to decode waveform',
+          );
         }
       }
     }
@@ -190,7 +200,8 @@ export function WaveformViewer({ url, label = 'Waveform', onError }: WaveformVie
     const tick = () => {
       if (!audioRef.current) return;
       const dur = audioRef.current.duration || stats?.duration || 0;
-      const prog = dur > 0 ? Math.min(1, audioRef.current.currentTime / dur) : 0;
+      const prog =
+        dur > 0 ? Math.min(1, audioRef.current.currentTime / dur) : 0;
       if (canvasRef.current && pcmRef.current) {
         drawWaveform(canvasRef.current, pcmRef.current, prog);
       }
@@ -211,7 +222,9 @@ export function WaveformViewer({ url, label = 'Waveform', onError }: WaveformVie
     <section className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
         <div className="flex items-center gap-2.5">
-          <span className="font-medium uppercase tracking-wider text-zinc-500">{label}</span>
+          <span className="font-medium uppercase tracking-wider text-zinc-500">
+            {label}
+          </span>
           <button
             type="button"
             onClick={handleTogglePlay}
@@ -240,7 +253,10 @@ export function WaveformViewer({ url, label = 'Waveform', onError }: WaveformVie
             <span>{stats.duration.toFixed(3)}s</span>
             <span>{stats.sampleRate} Hz</span>
             <span>
-              Peak {Number.isFinite(stats.peakDb) ? `${stats.peakDb.toFixed(1)} dBFS` : '-∞'}
+              Peak{' '}
+              {Number.isFinite(stats.peakDb)
+                ? `${stats.peakDb.toFixed(1)} dBFS`
+                : '-∞'}
             </span>
           </div>
         )}

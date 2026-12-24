@@ -1,4 +1,5 @@
 ---
+
 name: basslines
 description: Write, layer, and mix basslines in Strudel for AI Music Studio. Use when building a track's bass foundation or balancing low-end gain against a melody.
 ---

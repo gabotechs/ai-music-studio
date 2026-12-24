@@ -24,7 +24,9 @@ export interface TestStudioServer {
  * directly against `app.request(...)`.
  */
 export async function setupTestStudioServer(): Promise<TestStudioServer> {
-  const studioHomeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-music-studio-test-'));
+  const studioHomeDir = await fs.mkdtemp(
+    path.join(os.tmpdir(), 'ai-music-studio-test-'),
+  );
   const projectsDir = path.join(studioHomeDir, 'projects');
   await fs.mkdir(projectsDir, { recursive: true });
 

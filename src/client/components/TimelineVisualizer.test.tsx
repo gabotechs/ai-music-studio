@@ -2,11 +2,16 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StudioContext, type StudioContextValue } from '../context/StudioContext';
+import {
+  StudioContext,
+  type StudioContextValue,
+} from '../context/StudioContext';
 import { scheduleTimelineAnalysis } from '../lib/timelineStore';
 import { TimelineVisualizer } from './TimelineVisualizer';
 
-type TimelinePattern = NonNullable<Parameters<typeof scheduleTimelineAnalysis>[1]>;
+type TimelinePattern = NonNullable<
+  Parameters<typeof scheduleTimelineAnalysis>[1]
+>;
 
 // jsdom does not implement ResizeObserver
 beforeAll(() => {
@@ -17,7 +22,9 @@ beforeAll(() => {
   };
 });
 
-function makeFakePattern(lanes: Array<{ s: string; note?: string }>): TimelinePattern {
+function makeFakePattern(
+  lanes: Array<{ s: string; note?: string }>,
+): TimelinePattern {
   return {
     queryArc(start: number, end: number) {
       const haps = [];
@@ -72,7 +79,9 @@ describe('TimelineVisualizer', () => {
     renderTimeline({ status: 'stopped' });
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /all \(1\)/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /all \(1\)/i }),
+      ).toBeInTheDocument();
     });
     expect(screen.getByText(/cycle 1\.1 \/ 1/i)).toBeInTheDocument();
   });

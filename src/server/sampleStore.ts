@@ -8,7 +8,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { SampleVersionEntry } from '../shared/protocol.ts';
-import { parseSampleYaml, serializeSampleYaml } from '../shared/sampleMetadata.ts';
+import {
+  parseSampleYaml,
+  serializeSampleYaml,
+} from '../shared/sampleMetadata.ts';
 
 const AUDIO_EXTS = new Set(['.wav', '.mp3', '.ogg', '.flac', '.m4a', '.webm']);
 
@@ -25,8 +28,13 @@ export function sanitizeSampleId(raw: string): string {
 function assertInsideDir(dir: string, target: string): void {
   const resolvedDir = path.resolve(dir);
   const resolvedTarget = path.resolve(target);
-  if (resolvedTarget !== resolvedDir && !resolvedTarget.startsWith(resolvedDir + path.sep)) {
-    throw new Error(`Refusing to access path outside samples directory: ${target}`);
+  if (
+    resolvedTarget !== resolvedDir &&
+    !resolvedTarget.startsWith(resolvedDir + path.sep)
+  ) {
+    throw new Error(
+      `Refusing to access path outside samples directory: ${target}`,
+    );
   }
 }
 
@@ -51,7 +59,9 @@ export interface InitSampleOptions {
  * Initializes a new versioned sample (`v1`) from a source `.wav` file.
  * Writes `<id>.v1.wav` and `<id>.yaml` directly in `samplesDir`.
  */
-export async function initSample(opts: InitSampleOptions): Promise<SampleOperationResult> {
+export async function initSample(
+  opts: InitSampleOptions,
+): Promise<SampleOperationResult> {
   const id = sanitizeSampleId(opts.name);
   if (!id) throw new Error('Invalid sample name');
 
@@ -68,7 +78,10 @@ export async function initSample(opts: InitSampleOptions): Promise<SampleOperati
   await fs.writeFile(absVersionFile, bytes);
 
   const description = (opts.description ?? '').trim();
-  const revDesc = (opts.revisionDescription ?? (description || 'Initial version')).trim();
+  const revDesc = (
+    opts.revisionDescription ??
+    (description || 'Initial version')
+  ).trim();
   const createdAt = new Date().toISOString();
 
   await fs.writeFile(
@@ -109,7 +122,9 @@ export interface CommitSampleOptions {
  * Commits a new revision (`vN+1`) for an existing sample, writing
  * `<id>.v<N+1>.wav` and appending the new entry to `<id>.yaml`.
  */
-export async function commitSample(opts: CommitSampleOptions): Promise<SampleOperationResult> {
+export async function commitSample(
+  opts: CommitSampleOptions,
+): Promise<SampleOperationResult> {
   const id = sanitizeSampleId(opts.name);
   if (!id) throw new Error('Invalid sample name');
 
@@ -121,7 +136,9 @@ export async function commitSample(opts: CommitSampleOptions): Promise<SampleOpe
   try {
     rawYaml = await fs.readFile(metadataFile, 'utf8');
   } catch {
-    throw new Error(`Sample "${id}" does not exist in ${samplesDir}. Run "sample init" first.`);
+    throw new Error(
+      `Sample "${id}" does not exist in ${samplesDir}. Run "sample init" first.`,
+    );
   }
 
   const existing = parseSampleYaml(rawYaml, id);
@@ -177,7 +194,9 @@ export interface AmendSampleOptions {
  * Amends (overwrites) the latest revision of an existing sample with a new
  * `.wav` file and updates its entry in `<id>.yaml`.
  */
-export async function amendSample(opts: AmendSampleOptions): Promise<SampleOperationResult> {
+export async function amendSample(
+  opts: AmendSampleOptions,
+): Promise<SampleOperationResult> {
   const id = sanitizeSampleId(opts.name);
   if (!id) throw new Error('Invalid sample name');
 
@@ -189,13 +208,17 @@ export async function amendSample(opts: AmendSampleOptions): Promise<SampleOpera
   try {
     rawYaml = await fs.readFile(metadataFile, 'utf8');
   } catch {
-    throw new Error(`Sample "${id}" does not exist in ${samplesDir}. Run "sample init" first.`);
+    throw new Error(
+      `Sample "${id}" does not exist in ${samplesDir}. Run "sample init" first.`,
+    );
   }
 
   const existing = parseSampleYaml(rawYaml, id);
   const prevVersions = existing.versions ?? [];
   if (prevVersions.length === 0) {
-    throw new Error(`Sample "${id}" has no versions to amend. Run "sample init" or "sample commit" first.`);
+    throw new Error(
+      `Sample "${id}" has no versions to amend. Run "sample init" or "sample commit" first.`,
+    );
   }
 
   let latestIdx = 0;
@@ -217,7 +240,10 @@ export async function amendSample(opts: AmendSampleOptions): Promise<SampleOpera
   updatedVersions[latestIdx] = {
     ...latest,
     createdAt: new Date().toISOString(),
-    description: opts.description !== undefined ? opts.description.trim() : latest.description,
+    description:
+      opts.description !== undefined
+        ? opts.description.trim()
+        : latest.description,
     path: relVersionPath,
   };
 
@@ -244,7 +270,10 @@ export async function amendSample(opts: AmendSampleOptions): Promise<SampleOpera
  * Deletes a sample's `.yaml` sidecar, all versioned `.wav` files referenced in
  * `versions`, and any legacy top-level `<id>.<ext>` audio files.
  */
-export async function deleteSample(samplesDir: string, name: string): Promise<{ id: string }> {
+export async function deleteSample(
+  samplesDir: string,
+  name: string,
+): Promise<{ id: string }> {
   const id = sanitizeSampleId(name);
   if (!id) throw new Error('Invalid sample name');
 
@@ -253,7 +282,10 @@ export async function deleteSample(samplesDir: string, name: string): Promise<{ 
   assertInsideDir(resolvedDir, metadataFile);
 
   try {
-    const existing = parseSampleYaml(await fs.readFile(metadataFile, 'utf8'), id);
+    const existing = parseSampleYaml(
+      await fs.readFile(metadataFile, 'utf8'),
+      id,
+    );
     for (const v of existing.versions ?? []) {
       if (!v.path) continue;
       const absVer = path.resolve(resolvedDir, v.path);
@@ -265,7 +297,9 @@ export async function deleteSample(samplesDir: string, name: string): Promise<{ 
     // No metadata file — still clean up audio files
   }
 
-  const entries = await fs.readdir(resolvedDir, { withFileTypes: true }).catch(() => []);
+  const entries = await fs
+    .readdir(resolvedDir, { withFileTypes: true })
+    .catch(() => []);
   for (const entry of entries) {
     if (!entry.isFile()) continue;
     const ext = path.extname(entry.name).toLowerCase();
@@ -301,7 +335,10 @@ export async function updateSampleMetadata(opts: {
   let existingVersion: number | undefined;
   let existingVersions: SampleVersionEntry[] | undefined;
   try {
-    const existing = parseSampleYaml(await fs.readFile(metadataFile, 'utf8'), id);
+    const existing = parseSampleYaml(
+      await fs.readFile(metadataFile, 'utf8'),
+      id,
+    );
     existingVersion = existing.version;
     existingVersions = existing.versions;
   } catch {
@@ -343,9 +380,13 @@ export async function setActiveSampleVersion(opts: {
   }
 
   const existing = parseSampleYaml(rawYaml, id);
-  const target = (existing.versions ?? []).find((v) => v.version === opts.version);
+  const target = (existing.versions ?? []).find(
+    (v) => v.version === opts.version,
+  );
   if (!target) {
-    throw new Error(`Version v${opts.version} does not exist for sample "${id}".`);
+    throw new Error(
+      `Version v${opts.version} does not exist for sample "${id}".`,
+    );
   }
 
   await fs.writeFile(

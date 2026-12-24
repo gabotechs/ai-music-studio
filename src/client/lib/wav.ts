@@ -13,7 +13,10 @@ function writeAscii(view: DataView, offset: number, text: string): void {
  * Encodes mono floating-point PCM samples (`-1..1`) into an uncompressed
  * 16-bit PCM RIFF/WAVE `ArrayBuffer`.
  */
-export function encodeWavBuffer(samples: Float32Array, sampleRate: number): ArrayBuffer {
+export function encodeWavBuffer(
+  samples: Float32Array,
+  sampleRate: number,
+): ArrayBuffer {
   const numChannels = 1;
   const bitsPerSample = 16;
   const bytesPerSample = bitsPerSample / 8;
@@ -46,7 +49,8 @@ export function encodeWavBuffer(samples: Float32Array, sampleRate: number): Arra
   let offset = 44;
   for (let i = 0; i < samples.length; i++) {
     const clamped = Math.max(-1, Math.min(1, samples[i]));
-    const int16 = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
+    const int16 =
+      clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
     view.setInt16(offset, int16, true);
     offset += 2;
   }
@@ -56,7 +60,9 @@ export function encodeWavBuffer(samples: Float32Array, sampleRate: number): Arra
 
 /** Encodes mono floating-point PCM samples into an `audio/wav` Blob. */
 export function encodeWavBlob(samples: Float32Array, sampleRate: number): Blob {
-  return new Blob([encodeWavBuffer(samples, sampleRate)], { type: 'audio/wav' });
+  return new Blob([encodeWavBuffer(samples, sampleRate)], {
+    type: 'audio/wav',
+  });
 }
 
 /**

@@ -4,5 +4,6 @@
 .monaco-editor-background,
 .monaco-editor .margin {
   --vscode-editor-background: #18181b;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides Monaco Editor injected background styles */
   background-color: #18181b !important;
 }

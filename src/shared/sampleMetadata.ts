@@ -17,14 +17,25 @@ export interface SampleMetadata {
 }
 
 /** Parses a sample `.yaml` sidecar file into `SampleMetadata`. */
-export function parseSampleYaml(content: string, fallbackName = ''): SampleMetadata {
+export function parseSampleYaml(
+  content: string,
+  fallbackName = '',
+): SampleMetadata {
   const parsed = parse(content) as Record<string, unknown> | null;
-  const name = typeof parsed?.name === 'string' && parsed.name.trim() ? parsed.name.trim() : fallbackName;
-  const description = typeof parsed?.description === 'string' ? parsed.description.trim() : '';
+  const name =
+    typeof parsed?.name === 'string' && parsed.name.trim()
+      ? parsed.name.trim()
+      : fallbackName;
+  const description =
+    typeof parsed?.description === 'string' ? parsed.description.trim() : '';
 
   const meta: SampleMetadata = { name, description };
 
-  if (typeof parsed?.version === 'number' && Number.isInteger(parsed.version) && parsed.version >= 1) {
+  if (
+    typeof parsed?.version === 'number' &&
+    Number.isInteger(parsed.version) &&
+    parsed.version >= 1
+  ) {
     meta.version = parsed.version;
   }
 
@@ -33,7 +44,11 @@ export function parseSampleYaml(content: string, fallbackName = ''): SampleMetad
     for (const entry of parsed.versions) {
       if (!entry || typeof entry !== 'object') continue;
       const rec = entry as Record<string, unknown>;
-      if (typeof rec.version === 'number' && Number.isInteger(rec.version) && rec.version >= 1) {
+      if (
+        typeof rec.version === 'number' &&
+        Number.isInteger(rec.version) &&
+        rec.version >= 1
+      ) {
         const descriptionVal =
           typeof rec.description === 'string'
             ? rec.description.trim()
@@ -63,7 +78,11 @@ export function serializeSampleYaml(meta: SampleMetadata): string {
     name: meta.name.trim(),
     description: meta.description.trim(),
   };
-  if (typeof meta.version === 'number' && Number.isInteger(meta.version) && meta.version >= 1) {
+  if (
+    typeof meta.version === 'number' &&
+    Number.isInteger(meta.version) &&
+    meta.version >= 1
+  ) {
     out.version = meta.version;
   }
   if (Array.isArray(meta.versions) && meta.versions.length > 0) {

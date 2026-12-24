@@ -2,9 +2,18 @@
  * React Context for sharing studio engine state, actions, and editor ref
  * across the component tree without prop drilling.
  */
-import { createContext, type ReactNode, type RefObject, useContext, useRef } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useRef,
+} from 'react';
 import type { TrackEditorHandle } from '../components/TrackEditor';
-import { type StudioEngineState, useStudioEngine } from '../hooks/useStudioEngine';
+import {
+  type StudioEngineState,
+  useStudioEngine,
+} from '../hooks/useStudioEngine';
 
 export interface StudioContextValue extends StudioEngineState {
   /** Imperative ref to the active CodeMirror track editor. */
@@ -22,11 +31,15 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const editorRef = useRef<TrackEditorHandle | null>(null);
   const engine = useStudioEngine(editorRef);
 
-  const saveCurrent = () => engine.handleSave(editorRef.current?.getValue() ?? '');
-  const evaluateCurrent = () => engine.handleEvaluate(editorRef.current?.getValue() ?? '');
+  const saveCurrent = () =>
+    engine.handleSave(editorRef.current?.getValue() ?? '');
+  const evaluateCurrent = () =>
+    engine.handleEvaluate(editorRef.current?.getValue() ?? '');
 
   return (
-    <StudioContext value={{ ...engine, editorRef, saveCurrent, evaluateCurrent }}>
+    <StudioContext
+      value={{ ...engine, editorRef, saveCurrent, evaluateCurrent }}
+    >
       {children}
     </StudioContext>
   );

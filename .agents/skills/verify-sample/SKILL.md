@@ -1,4 +1,5 @@
 ---
+
 name: verify-sample
 description: Verify edited or recorded audio samples for adequate volume, audibility, intended sound character, and pitch calibration before committing them.
 ---
@@ -26,6 +27,7 @@ python3 .agents/skills/verify-sample/verify.py ~/.ai-music-studio/projects/<proj
 ```
 
 ### What to Check in the Output
+
 1. **Status (`PASS` / `WARN` / `FAIL`)**:
    - `FAIL` if empty, truncated (`< 20 ms`), or effectively silent (`peak < -45 dBFS`). **Do not commit** — discard the temporary `.wav` and retry with gentler parameters (or revert to a previous version per `sample-versioning`).
    - `WARN` if too quiet (`peak < -20 dBFS`) or clipping (`peak >= -0.3 dBFS`).

@@ -23,9 +23,17 @@ export function SampleVersionTimeline({
   onSelectVersion,
 }: SampleVersionTimelineProps) {
   const hasRealHistory = Boolean(versions && versions.length > 0);
-  const entries = hasRealHistory
-    ? [...versions!].sort((a, b) => b.version - a.version)
-    : [{ version: 1, createdAt: '', description: 'Current audio', path: file }];
+  const entries =
+    versions && versions.length > 0
+      ? [...versions].sort((a, b) => b.version - a.version)
+      : [
+          {
+            version: 1,
+            createdAt: '',
+            description: 'Current audio',
+            path: file,
+          },
+        ];
   const currentVersion = version ?? entries[0]?.version ?? 1;
 
   return (
@@ -39,7 +47,8 @@ export function SampleVersionTimeline({
           const isCurrent = entry.version === currentVersion;
           const isSwitching = switchingVersion === entry.version;
           const wavName = entry.path || file;
-          const canSelect = !isCurrent && hasRealHistory && Boolean(onSelectVersion);
+          const canSelect =
+            !isCurrent && hasRealHistory && Boolean(onSelectVersion);
           return (
             <button
               key={entry.version}
@@ -58,7 +67,9 @@ export function SampleVersionTimeline({
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-semibold">v{entry.version}</span>
+                  <span className="font-mono font-semibold">
+                    v{entry.version}
+                  </span>
                   {isCurrent && (
                     <span className="rounded bg-emerald-500/25 px-1.5 py-0.5 text-[10px] font-medium text-emerald-200">
                       Active
@@ -70,7 +81,9 @@ export function SampleVersionTimeline({
                     </span>
                   )}
                   {entry.description && (
-                    <span className="truncate text-zinc-300">{entry.description}</span>
+                    <span className="truncate text-zinc-300">
+                      {entry.description}
+                    </span>
                   )}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-zinc-500">

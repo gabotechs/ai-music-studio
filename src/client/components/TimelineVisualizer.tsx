@@ -4,15 +4,20 @@
  * grouped into instrument lanes, with a vertical thin playhead bar tracking
  * the exact playback position at 60fps.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+
 import { useAtom } from 'jotai';
-import { Activity, ChevronDown, ChevronUp, Pause, Play, RotateCcw } from 'lucide-react';
+import {
+  Activity,
+  ChevronDown,
+  ChevronUp,
+  Pause,
+  Play,
+  RotateCcw,
+} from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useStudio } from '../context/StudioContext';
 import { getPlaybackSnapshot, seekPlayback } from '../lib/strudel';
-import {
-  computeTimelineWindow,
-  formatTimelineSeconds,
-} from '../lib/timeline';
+import { computeTimelineWindow, formatTimelineSeconds } from '../lib/timeline';
 import { getTimelineSnapshot, subscribeTimeline } from '../lib/timelineStore';
 import { timelineHeightAtom, timelineVisibleAtom } from '../state/editorAtoms';
 
@@ -56,13 +61,8 @@ function drawRoundedRect(
 
 /** Renders the collapsible bottom timeline panel with a live vertical playhead. */
 export function TimelineVisualizer() {
-  const {
-    status,
-    evaluateCurrent,
-    handlePause,
-    handleResume,
-    handleStop,
-  } = useStudio();
+  const { status, evaluateCurrent, handlePause, handleResume, handleStop } =
+    useStudio();
   const timeline = useSyncExternalStore(subscribeTimeline, getTimelineSnapshot);
   const [visible, setVisible] = useAtom(timelineVisibleAtom);
   const [height, setHeight] = useAtom(timelineHeightAtom);
@@ -117,12 +117,17 @@ export function TimelineVisualizer() {
 
       // Compute visible page window clamped to the song's actual loop length.
       const effectiveWindow =
-        viewWindow === 'all' || viewWindow >= loopCycles ? loopCycles : viewWindow;
+        viewWindow === 'all' || viewWindow >= loopCycles
+          ? loopCycles
+          : viewWindow;
       const pageIndex = Math.floor(loopPos / effectiveWindow);
       const viewStart = pageIndex * effectiveWindow;
       const viewEnd = Math.min(loopCycles, viewStart + effectiveWindow);
       const viewSpan = Math.max(1, viewEnd - viewStart);
-      const playheadRatio = Math.min(1, Math.max(0, (loopPos - viewStart) / viewSpan));
+      const playheadRatio = Math.min(
+        1,
+        Math.max(0, (loopPos - viewStart) / viewSpan),
+      );
 
       // Update live transport readout without triggering React re-renders.
       if (readoutRef.current) {
@@ -169,7 +174,8 @@ export function TimelineVisualizer() {
         staticLayer.contentHeight !== contentHeight ||
         staticLayer.dpr !== dpr
       ) {
-        const offscreen = staticLayer?.canvas ?? document.createElement('canvas');
+        const offscreen =
+          staticLayer?.canvas ?? document.createElement('canvas');
         offscreen.width = targetW;
         offscreen.height = targetH;
         const octx = offscreen.getContext('2d');
@@ -250,7 +256,9 @@ export function TimelineVisualizer() {
               octx.textBaseline = 'middle';
               const maxChars = 9;
               const displayName =
-                lane.name.length > maxChars ? `${lane.name.slice(0, maxChars - 1)}…` : lane.name;
+                lane.name.length > maxChars
+                  ? `${lane.name.slice(0, maxChars - 1)}…`
+                  : lane.name;
               octx.fillText(displayName, 21, centerY);
             });
 
@@ -288,7 +296,8 @@ export function TimelineVisualizer() {
               if (w >= 26 && blockH >= 12) {
                 octx.globalAlpha = 1;
                 octx.fillStyle = '#f4f4f5';
-                octx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+                octx.font =
+                  '10px ui-monospace, SFMono-Regular, Menlo, monospace';
                 octx.textAlign = 'left';
                 octx.textBaseline = 'middle';
                 octx.save();
@@ -326,7 +335,9 @@ export function TimelineVisualizer() {
         const padY = Math.min(4, Math.max(1.5, laneH * 0.16));
         const blockH = Math.max(4, laneH - padY * 2);
         const laneIndexMap = new Map<string, number>();
-        lanes.forEach((lane, idx) => laneIndexMap.set(lane.name, idx));
+        lanes.forEach((lane, idx) => {
+          laneIndexMap.set(lane.name, idx);
+        });
 
         for (const ev of events) {
           if (loopPos < ev.start || loopPos >= ev.end) continue;
@@ -535,7 +546,10 @@ export function TimelineVisualizer() {
       const maxHeight = Math.min(MAX_TIMELINE_HEIGHT, window.innerHeight - 200);
       const nextHeight = Math.min(
         Math.max(MIN_TIMELINE_HEIGHT, maxHeight),
-        Math.max(MIN_TIMELINE_HEIGHT, startHeight + (startY - moveEvent.clientY)),
+        Math.max(
+          MIN_TIMELINE_HEIGHT,
+          startHeight + (startY - moveEvent.clientY),
+        ),
       );
       setHeight(nextHeight);
     }
@@ -558,15 +572,16 @@ export function TimelineVisualizer() {
       className="flex shrink-0 flex-col bg-zinc-950"
     >
       {visible ? (
-        <div
-          role="separator"
+        <hr
           aria-orientation="horizontal"
           aria-label="Resize timeline"
           onPointerDown={handleResizeStart}
           onDoubleClick={() => setHeight(DEFAULT_TIMELINE_HEIGHT)}
           title="Drag to resize timeline (double-click to reset)"
           className={`h-1 shrink-0 cursor-row-resize select-none transition-colors ${
-            isResizing ? 'bg-emerald-500/70' : 'bg-zinc-800 hover:bg-emerald-500/50'
+            isResizing
+              ? 'bg-emerald-500/70'
+              : 'bg-zinc-800 hover:bg-emerald-500/50'
           }`}
         />
       ) : (
@@ -593,7 +608,11 @@ export function TimelineVisualizer() {
             <button
               type="button"
               onClick={() => void handleTogglePlayPause()}
-              title={status === 'playing' ? 'Pause at current position' : 'Play from playhead'}
+              title={
+                status === 'playing'
+                  ? 'Pause at current position'
+                  : 'Play from playhead'
+              }
               className="inline-flex h-5 w-5 items-center justify-center rounded bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
             >
               {status === 'playing' ? (
@@ -625,7 +644,9 @@ export function TimelineVisualizer() {
             <span className="mr-1 text-[10px] uppercase tracking-wider text-zinc-500">
               View
             </span>
-            {VIEW_WINDOW_PRESETS.filter((bars) => bars < timeline.loopCycles).map((bars) => (
+            {VIEW_WINDOW_PRESETS.filter(
+              (bars) => bars < timeline.loopCycles,
+            ).map((bars) => (
               <button
                 key={bars}
                 type="button"

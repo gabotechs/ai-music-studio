@@ -4,6 +4,7 @@
  * to server-sent events (`/events`), and exposes transport & evaluation actions.
  */
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import type { PlayCommand, StopCommand } from '../../shared/protocol';
 import type { TrackEditorHandle } from '../components/TrackEditor';
 import { fetchTrackFile, saveTrackFile, sendAck } from '../lib/api';
 import {
@@ -17,9 +18,9 @@ import {
   stopPlayback,
   validatePatch,
 } from '../lib/strudel';
-import type { PlayCommand, StopCommand } from '../../shared/protocol';
 
-export type StudioEngineStatus = 'initializing' | 'ready' | 'playing' | 'stopped' | 'error';
+export type StudioEngineStatus =
+  'initializing' | 'ready' | 'playing' | 'stopped' | 'error';
 
 export interface StudioEngineState {
   status: StudioEngineStatus;
@@ -66,7 +67,9 @@ export function useStudioEngine(
       setLocalSamples(boot.localSamples);
       setStatus('ready');
 
-      const initialFile = new URLSearchParams(window.location.search).get('file');
+      const initialFile = new URLSearchParams(window.location.search).get(
+        'file',
+      );
       if (initialFile) {
         const data = await fetchTrackFile(initialFile);
         if (data && !cancelled) {
@@ -109,7 +112,11 @@ export function useStudioEngine(
 
           setActiveFile(nextFile);
           if (file) {
-            window.history.replaceState(null, '', `/?file=${encodeURIComponent(file)}`);
+            window.history.replaceState(
+              null,
+              '',
+              `/?file=${encodeURIComponent(file)}`,
+            );
           }
           setAudioState(result.audioState);
           setLocalSamples(result.localSamples);
@@ -133,7 +140,8 @@ export function useStudioEngine(
           setDirty(false);
           setActiveFile(nextFile);
 
-          const message = err instanceof Error ? err.stack || err.message : String(err);
+          const message =
+            err instanceof Error ? err.stack || err.message : String(err);
           setStatus('error');
           await sendAck({
             id,
@@ -154,7 +162,13 @@ export function useStudioEngine(
           await sendAck({ id, ok: true, audioState: state, playing: false });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          await sendAck({ id, ok: false, audioState: getAudioState(), playing: false, error: message });
+          await sendAck({
+            id,
+            ok: false,
+            audioState: getAudioState(),
+            playing: false,
+            error: message,
+          });
         }
       });
 
@@ -182,7 +196,12 @@ export function useStudioEngine(
   async function handleUnlock() {
     const state = await ensureAudio();
     setAudioState(state);
-    await sendAck({ id: 'hello', ok: true, audioState: state, playing: status === 'playing' });
+    await sendAck({
+      id: 'hello',
+      ok: true,
+      audioState: state,
+      playing: status === 'playing',
+    });
   }
 
   async function handleSave(code: string) {
@@ -248,21 +267,37 @@ export function useStudioEngine(
     const state = pausePlayback();
     setAudioState(state);
     setStatus('stopped');
-    await sendAck({ id: 'ui-pause', ok: true, audioState: state, playing: false });
+    await sendAck({
+      id: 'ui-pause',
+      ok: true,
+      audioState: state,
+      playing: false,
+    });
   }
 
   async function handleResume() {
     const state = await resumePlayback();
     setAudioState(state);
     setStatus('playing');
-    await sendAck({ id: 'ui-resume', ok: true, audioState: state, playing: true, activeFile });
+    await sendAck({
+      id: 'ui-resume',
+      ok: true,
+      audioState: state,
+      playing: true,
+      activeFile,
+    });
   }
 
   async function handleStop() {
     const state = stopPlayback();
     setAudioState(state);
     setStatus('stopped');
-    await sendAck({ id: 'ui-stop', ok: true, audioState: state, playing: false });
+    await sendAck({
+      id: 'ui-stop',
+      ok: true,
+      audioState: state,
+      playing: false,
+    });
   }
 
   async function handleOpenFile(filePath: string) {
@@ -283,7 +318,11 @@ export function useStudioEngine(
     editorRef.current?.setValue(data.code, { clearHistory: true });
     editorRef.current?.setError(null);
     setDirty(false);
-    window.history.replaceState(null, '', `/?file=${encodeURIComponent(data.file)}`);
+    window.history.replaceState(
+      null,
+      '',
+      `/?file=${encodeURIComponent(data.file)}`,
+    );
     const samples = await refreshLocalSamples();
     setLocalSamples(samples);
     try {

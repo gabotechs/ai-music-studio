@@ -1,14 +1,20 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { useState } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { commitSample, initSample } from '../../server/sampleStore';
 import type { SampleInfo } from '../../shared/protocol';
 import { parseSampleYaml } from '../../shared/sampleMetadata';
-import { commitSample, initSample } from '../../server/sampleStore';
-import { StudioContext, type StudioContextValue } from '../context/StudioContext';
-import { setupTestStudioServer, type TestStudioServer } from '../test/studioServerHelper';
+import {
+  StudioContext,
+  type StudioContextValue,
+} from '../context/StudioContext';
+import {
+  setupTestStudioServer,
+  type TestStudioServer,
+} from '../test/studioServerHelper';
 import { SampleEditor } from './SampleEditor';
 
 // Mock only the Web Audio / Canvas browser boundaries inside SampleEditor
@@ -47,7 +53,9 @@ function SampleEditorHarness({
   );
 }
 
-async function seedProjectWithVersionedSample(studio: TestStudioServer): Promise<{
+async function seedProjectWithVersionedSample(
+  studio: TestStudioServer,
+): Promise<{
   projectSamplesDir: string;
   sample: SampleInfo;
 }> {
@@ -58,13 +66,21 @@ async function seedProjectWithVersionedSample(studio: TestStudioServer): Promise
     body: JSON.stringify({ name: 'test-song' }),
   });
   expect(createRes.status).toBe(201);
-  const { project } = (await createRes.json()) as { project: { entryFile: string } };
+  const { project } = (await createRes.json()) as {
+    project: { entryFile: string };
+  };
 
-  const openRes = await studio.app.request(`/file?path=${encodeURIComponent(project.entryFile)}`);
+  const openRes = await studio.app.request(
+    `/file?path=${encodeURIComponent(project.entryFile)}`,
+  );
   expect(openRes.status).toBe(200);
 
   // Create a 2-version sample on disk using the real sampleStore
-  const projectSamplesDir = path.join(studio.projectsDir, 'test-song', 'samples');
+  const projectSamplesDir = path.join(
+    studio.projectsDir,
+    'test-song',
+    'samples',
+  );
   const tmpWav = path.join(studio.studioHomeDir, 'seed.wav');
   await fs.writeFile(tmpWav, Buffer.from('RIFF0000WAVEfmt '));
   await initSample({
@@ -88,8 +104,11 @@ async function seedProjectWithVersionedSample(studio: TestStudioServer): Promise
   const tree = (await treeRes.json()) as { projectSamples: SampleInfo[] };
   const sample = tree.projectSamples.find((s) => s.id === 'kick_punch');
   expect(sample).toBeDefined();
+  if (!sample) {
+    throw new Error('Expected kick_punch sample to be defined');
+  }
 
-  return { projectSamplesDir, sample: sample! };
+  return { projectSamplesDir, sample };
 }
 
 describe('SampleEditor (real server integration)', () => {
@@ -105,7 +124,8 @@ describe('SampleEditor (real server integration)', () => {
 
   it('switches active sample version on disk when clicking an older version card', async () => {
     const user = userEvent.setup();
-    const { projectSamplesDir, sample } = await seedProjectWithVersionedSample(studio);
+    const { projectSamplesDir, sample } =
+      await seedProjectWithVersionedSample(studio);
     expect(sample.version).toBe(2);
 
     render(<SampleEditorHarness initialSample={sample} />);
@@ -120,19 +140,25 @@ describe('SampleEditor (real server integration)', () => {
 
     // UI refreshes from real GET /project and marks v1 as Active
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /v1.*active/i })).toBeDisabled();
+      expect(
+        screen.getByRole('button', { name: /v1.*active/i }),
+      ).toBeDisabled();
     });
     expect(screen.getByRole('button', { name: /v2/i })).toBeEnabled();
 
     // Verify the .yaml sidecar on disk was actually updated to version: 1
-    const yamlText = await fs.readFile(path.join(projectSamplesDir, 'kick_punch.yaml'), 'utf8');
+    const yamlText = await fs.readFile(
+      path.join(projectSamplesDir, 'kick_punch.yaml'),
+      'utf8',
+    );
     const parsed = parseSampleYaml(yamlText, 'kick_punch');
     expect(parsed.version).toBe(1);
   });
 
   it('persists edited sample metadata to the .yaml sidecar on disk', async () => {
     const user = userEvent.setup();
-    const { projectSamplesDir, sample } = await seedProjectWithVersionedSample(studio);
+    const { projectSamplesDir, sample } =
+      await seedProjectWithVersionedSample(studio);
 
     render(<SampleEditorHarness initialSample={sample} />);
 
@@ -146,7 +172,10 @@ describe('SampleEditor (real server integration)', () => {
     await user.click(screen.getByRole('button', { name: /save metadata/i }));
 
     await waitFor(async () => {
-      const yamlText = await fs.readFile(path.join(projectSamplesDir, 'kick_punch.yaml'), 'utf8');
+      const yamlText = await fs.readFile(
+        path.join(projectSamplesDir, 'kick_punch.yaml'),
+        'utf8',
+      );
       const parsed = parseSampleYaml(yamlText, 'kick_punch');
       expect(parsed.name).toBe('Tight 909 Kick');
       expect(parsed.description).toBe('Tuned to C2, crisp transient');
@@ -156,7 +185,8 @@ describe('SampleEditor (real server integration)', () => {
   it('requires confirmation before deleting a sample from disk', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    const { projectSamplesDir, sample } = await seedProjectWithVersionedSample(studio);
+    const { projectSamplesDir, sample } =
+      await seedProjectWithVersionedSample(studio);
 
     render(<SampleEditorHarness initialSample={sample} onClose={onClose} />);
 

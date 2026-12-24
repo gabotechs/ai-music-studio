@@ -1,4 +1,5 @@
 ---
+
 name: sample-instrument
 description: Turn a single one-shot WAV into a pitch-calibrated, playable MIDI-style Strudel instrument. Use when extracting a pitched note from reference audio, measuring its frequency with FFT, and calibrating its root pitch for Strudel's superdough sampler.
 ---
@@ -58,10 +59,7 @@ ffmpeg -y -i raw_hit.wav \
 - In `.strudel`, play the sample directly with `note(...)` and `.cut(1)` (no `.transpose(...)`):
 
 ```js
-const instrument = note("<b3 e4 d4 a3>")
-  .s("<name>")
-  .cut(1)
-  .gain(0.6)
+const instrument = note('<b3 e4 d4 a3>').s('<name>').cut(1).gain(0.6);
 ```
 
 ## 4. Sample Cache Gotcha

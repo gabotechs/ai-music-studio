@@ -1,5 +1,5 @@
-import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 import { transpiler } from '@strudel/transpiler';
 import { errorToDiagnostics } from './diagnostics.ts';
 
@@ -82,8 +82,11 @@ describe('errorToDiagnostics', () => {
     ].join('\n');
 
     // Simulate V8's stack trace pointing to collapsed transpiled line 2 (+2 wrapper = 4)
-    const err = new TypeError('note(...).s(...).room(...).delay(...).nope is not a function');
-    err.stack = 'TypeError: ...nope is not a function\n    at eval (<anonymous>:4:42)';
+    const err = new TypeError(
+      'note(...).s(...).room(...).delay(...).nope is not a function',
+    );
+    err.stack =
+      'TypeError: ...nope is not a function\n    at eval (<anonymous>:4:42)';
 
     const diags = errorToDiagnostics(err, code);
     assert.equal(diags.length, 1);

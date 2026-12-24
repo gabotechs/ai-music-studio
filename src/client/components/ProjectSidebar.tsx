@@ -3,7 +3,7 @@
  * (project-local + shared) with quick audio preview and click-to-edit in the
  * dedicated Sample Editor.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+
 import { useAtom } from 'jotai';
 import {
   AudioWaveform,
@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Square,
 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ProjectTreeResponse, SampleInfo } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
 import { fetchProjectTree } from '../lib/api';
@@ -32,8 +33,15 @@ interface SampleRowProps {
   onSelect: (sample: SampleInfo) => void;
 }
 
-function SampleRow({ sample, isPlaying, isSelected, onTogglePlay, onSelect }: SampleRowProps) {
+function SampleRow({
+  sample,
+  isPlaying,
+  isSelected,
+  onTogglePlay,
+  onSelect,
+}: SampleRowProps) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: row contains a nested play preview button
     <div
       role="button"
       tabIndex={0}
@@ -74,7 +82,9 @@ function SampleRow({ sample, isPlaying, isSelected, onTogglePlay, onSelect }: Sa
         <span className="truncate font-medium">{sample.name}</span>
       </div>
       {sample.version && sample.version > 1 && (
-        <span className="shrink-0 font-mono text-[10px] text-zinc-500">v{sample.version}</span>
+        <span className="shrink-0 font-mono text-[10px] text-zinc-500">
+          v{sample.version}
+        </span>
       )}
     </div>
   );
@@ -82,7 +92,8 @@ function SampleRow({ sample, isPlaying, isSelected, onTogglePlay, onSelect }: Sa
 
 /** Renders the resizable left project explorer pane. */
 export function ProjectSidebar() {
-  const { activeFile, localSamples, samplesRevision, handleOpenFile } = useStudio();
+  const { activeFile, localSamples, samplesRevision, handleOpenFile } =
+    useStudio();
   const [tree, setTree] = useState<ProjectTreeResponse | null>(null);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [sharedExpanded, setSharedExpanded] = useState(false);
@@ -96,6 +107,7 @@ export function ProjectSidebar() {
     if (data) setTree(data);
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload project tree when active file or samples change
   useEffect(() => {
     void reloadTree();
   }, [activeFile, localSamples, samplesRevision, selectedSample, reloadTree]);
@@ -106,7 +118,7 @@ export function ProjectSidebar() {
     };
   }, []);
 
-  function handleResizeStart(e: React.PointerEvent<HTMLDivElement>) {
+  function handleResizeStart(e: React.PointerEvent<HTMLElement>) {
     e.preventDefault();
     const startX = e.clientX;
     const startWidth = width;
@@ -199,7 +211,9 @@ export function ProjectSidebar() {
               );
             })
           ) : (
-            <div className="px-2 py-1 text-xs italic text-zinc-600">No .strudel files</div>
+            <div className="px-2 py-1 text-xs italic text-zinc-600">
+              No .strudel files
+            </div>
           )}
         </div>
 
@@ -215,13 +229,18 @@ export function ProjectSidebar() {
                 key={`project:${sample.id}`}
                 sample={sample}
                 isPlaying={playingKey === `project:${sample.id}`}
-                isSelected={selectedSample?.scope === 'project' && selectedSample.id === sample.id}
+                isSelected={
+                  selectedSample?.scope === 'project' &&
+                  selectedSample.id === sample.id
+                }
                 onTogglePlay={handleTogglePlay}
                 onSelect={setSelectedSample}
               />
             ))
           ) : (
-            <div className="px-2 py-1 text-xs italic text-zinc-600">No project samples yet</div>
+            <div className="px-2 py-1 text-xs italic text-zinc-600">
+              No project samples yet
+            </div>
           )}
         </div>
 
@@ -248,7 +267,10 @@ export function ProjectSidebar() {
                   key={`shared:${sample.id}`}
                   sample={sample}
                   isPlaying={playingKey === `shared:${sample.id}`}
-                  isSelected={selectedSample?.scope === 'shared' && selectedSample.id === sample.id}
+                  isSelected={
+                    selectedSample?.scope === 'shared' &&
+                    selectedSample.id === sample.id
+                  }
                   onTogglePlay={handleTogglePlay}
                   onSelect={setSelectedSample}
                 />
@@ -257,15 +279,16 @@ export function ProjectSidebar() {
         )}
       </aside>
 
-      <div
-        role="separator"
+      <hr
         aria-orientation="vertical"
         aria-label="Resize sidebar"
         onPointerDown={handleResizeStart}
         onDoubleClick={() => setWidth(DEFAULT_SIDEBAR_WIDTH)}
         title="Drag to resize sidebar (double-click to reset)"
-        className={`w-1 shrink-0 cursor-col-resize select-none transition-colors ${
-          isResizing ? 'bg-emerald-500/70' : 'bg-zinc-800 hover:bg-emerald-500/50'
+        className={`h-auto w-1 shrink-0 cursor-col-resize select-none border-0 transition-colors ${
+          isResizing
+            ? 'bg-emerald-500/70'
+            : 'bg-zinc-800 hover:bg-emerald-500/50'
         }`}
       />
     </>

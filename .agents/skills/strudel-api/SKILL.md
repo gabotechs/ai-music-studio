@@ -1,4 +1,5 @@
 ---
+
 name: strudel-api
 description: Comprehensive reference for the Strudel live-coding API, mini-notation, synthesis, sampling, effects, modulation, pattern transforms, tonal functions, arrangement, and safe live-editing verification. Use whenever writing, editing, iterating on, or debugging `.strudel` tracks.
 ---
@@ -8,11 +9,13 @@ description: Comprehensive reference for the Strudel live-coding API, mini-notat
 ## Tempo, Layering & Arrangement
 
 - **Tempo**: Strudel runs in cycles. For 4/4 time where 1 cycle = 1 bar:
+
   ```js
   setcpm(128 / 4) // 128 BPM
   ```
 - **Layering**: Combine simultaneous parts with `stack(...)`. Define parts as named `const` variables so they can be arranged, soloed, or silenced (`.hush()`).
 - **Arrangement**: Sequence multi-bar sections with `arrange([bars, pattern], ...)`, or concatenate with `cat(...)` / `seq(...)`:
+
   ```js
   arrange(
     [4, intro],
@@ -25,19 +28,19 @@ description: Comprehensive reference for the Strudel live-coding API, mini-notat
 
 Strings in double quotes (`"..."`) or backticks (`` `...` `` for multi-line) are parsed as mini-notation. Single quotes (`'...'`) are plain strings.
 
-| Syntax | Meaning | Example |
-|---|---|---|
-| `~` or `-` | Rest (silence) | `"c1 ~ c1 ~"` |
-| `[a b]` | Subdivide step evenly | `"c1 [~ c1]"` |
-| `<a b c d>` | Alternate one element per cycle (bar-by-bar) | `"<f1 db1 eb1 c1>"` |
-| `x*n` / `x/n` | Speed up (`*`) or slow down (`/`) by `n` | `"white*16"`, `"[c d e f]/2"` |
-| `x@n` | Elongate (temporal weight `n`) | `"<[g3,b3,e4]@2 [a3,c3,e4]>"` |
-| `x!n` | Replicate `n` times without speeding up | `"c1!4"` |
-| `[a,b,c]` | Polyphony / chords simultaneously | `"[f3,ab3,c4,eb4]"` |
-| `x?` / `x?0.2` | Degrade (50% or custom chance of removal) | `"hh*8?0.2"` |
-| `a \| b` | Random choice per event | `"[c3\|eb3\|g3]"` |
-| `x(b,s,o)` | Euclidean rhythm (`beats`, `segments`, optional `offset`) | `"bd(3,8)"`, `"bd(3,8,1)"` |
-| `bank:n` | Sample index `n` (0-based) or secondary FX param | `s("mykit:0")`, `.lpf("1000:10")` |
+| Syntax         | Meaning                                                   | Example                           |
+| -------------- | --------------------------------------------------------- | --------------------------------- |
+| `~` or `-`     | Rest (silence)                                            | `"c1 ~ c1 ~"`                     |
+| `[a b]`        | Subdivide step evenly                                     | `"c1 [~ c1]"`                     |
+| `<a b c d>`    | Alternate one element per cycle (bar-by-bar)              | `"<f1 db1 eb1 c1>"`               |
+| `x*n` / `x/n`  | Speed up (`*`) or slow down (`/`) by `n`                  | `"white*16"`, `"[c d e f]/2"`     |
+| `x@n`          | Elongate (temporal weight `n`)                            | `"<[g3,b3,e4]@2 [a3,c3,e4]>"`     |
+| `x!n`          | Replicate `n` times without speeding up                   | `"c1!4"`                          |
+| `[a,b,c]`      | Polyphony / chords simultaneously                         | `"[f3,ab3,c4,eb4]"`               |
+| `x?` / `x?0.2` | Degrade (50% or custom chance of removal)                 | `"hh*8?0.2"`                      |
+| `a \| b`       | Random choice per event                                   | `"[c3\|eb3\|g3]"`                 |
+| `x(b,s,o)`     | Euclidean rhythm (`beats`, `segments`, optional `offset`) | `"bd(3,8)"`, `"bd(3,8,1)"`        |
+| `bank:n`       | Sample index `n` (0-based) or secondary FX param          | `s("mykit:0")`, `.lpf("1000:10")` |
 
 ## Sound Sources & Synthesis
 
@@ -107,18 +110,40 @@ Effects run in a fixed order per event (`stretch` → `gain`/ADSR → `lpf` → 
 
 ```js
 // Punchy synthesized kick
-const kick = note("c1 ~ ~ ~ ~ ~ ~ ~ ~ ~ c1 ~ ~ ~ ~ ~")
-  .s("sine").penv(36).pdecay(0.04).decay(0.18).sustain(0).gain(0.9)
+const kick = note('c1 ~ ~ ~ ~ ~ ~ ~ ~ ~ c1 ~ ~ ~ ~ ~')
+  .s('sine')
+  .penv(36)
+  .pdecay(0.04)
+  .decay(0.18)
+  .sustain(0)
+  .gain(0.9);
 
 // Snare (tonal body + filtered noise snap)
 const snare = stack(
-  note("~ g2 ~ g2").s("triangle").penv(14).pdecay(0.03).decay(0.1).sustain(0).gain(0.45),
-  s("~ white ~ white").bpf(2200).bpq(1.2).hpf(500).decay(0.14).sustain(0).gain(0.45)
-)
+  note('~ g2 ~ g2')
+    .s('triangle')
+    .penv(14)
+    .pdecay(0.03)
+    .decay(0.1)
+    .sustain(0)
+    .gain(0.45),
+  s('~ white ~ white')
+    .bpf(2200)
+    .bpq(1.2)
+    .hpf(500)
+    .decay(0.14)
+    .sustain(0)
+    .gain(0.45),
+);
 
 // Sidechained pad (kick ducks orbit 2)
-const pad = note("<[f3,ab3,c4,eb4]>").s("triangle").lpf(1200).room(0.5).orbit(2).gain(0.2)
-const ducker = kick.duckorbit(2).duckattack(0.15).duckdepth(0.8)
+const pad = note('<[f3,ab3,c4,eb4]>')
+  .s('triangle')
+  .lpf(1200)
+  .room(0.5)
+  .orbit(2)
+  .gain(0.2);
+const ducker = kick.duckorbit(2).duckattack(0.15).duckdepth(0.8);
 ```
 
 ## Live-Editing & Verification
@@ -126,6 +151,7 @@ const ducker = kick.duckorbit(2).duckattack(0.15).duckdepth(0.8)
 After every edit to a `.strudel` file, verify that the patch evaluates cleanly before moving on:
 
 1. The running studio automatically re-evaluates the active track whenever the file is saved. Check the result with:
+
    ```sh
    npm run studio:status
    ```

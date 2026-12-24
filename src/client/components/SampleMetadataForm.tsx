@@ -2,8 +2,9 @@
  * Form for editing a sample's `.yaml` sidecar metadata (display name and
  * description).
  */
-import { useEffect, useState } from 'react';
+
 import { Check } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { SampleInfo } from '../../shared/protocol';
 import { updateSampleMetadata } from '../lib/api';
 
@@ -13,12 +14,17 @@ export interface SampleMetadataFormProps {
   onError: (message: string | null) => void;
 }
 
-export function SampleMetadataForm({ sample, onSaved, onError }: SampleMetadataFormProps) {
+export function SampleMetadataForm({
+  sample,
+  onSaved,
+  onError,
+}: SampleMetadataFormProps) {
   const [name, setName] = useState(sample.name);
   const [description, setDescription] = useState(sample.description);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset form state when switching samples
   useEffect(() => {
     setName(sample.name);
     setDescription(sample.description);

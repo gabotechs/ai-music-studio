@@ -14,7 +14,9 @@ import {
 } from './sampleStore.ts';
 
 test('sampleStore init -> commit -> amend -> updateMetadata -> delete lifecycle', async () => {
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-music-studio-samples-'));
+  const tmpDir = await fs.mkdtemp(
+    path.join(os.tmpdir(), 'ai-music-studio-samples-'),
+  );
   try {
     const samplesDir = path.join(tmpDir, 'samples');
     const wav1 = path.join(tmpDir, 'take1.wav');
@@ -34,7 +36,10 @@ test('sampleStore init -> commit -> amend -> updateMetadata -> delete lifecycle'
     assert.equal(initRes.id, 'vocal-kick');
     assert.equal(initRes.version, 1);
     assert.equal(initRes.versionPath, 'vocal-kick.v1.wav');
-    assert.equal(await fs.readFile(path.join(samplesDir, 'vocal-kick.v1.wav'), 'utf8'), 'WAV-V1');
+    assert.equal(
+      await fs.readFile(path.join(samplesDir, 'vocal-kick.v1.wav'), 'utf8'),
+      'WAV-V1',
+    );
     await assert.rejects(fs.access(path.join(samplesDir, '.versions')));
 
     // 2. commit
@@ -46,7 +51,10 @@ test('sampleStore init -> commit -> amend -> updateMetadata -> delete lifecycle'
     });
     assert.equal(commitRes.version, 2);
     assert.equal(commitRes.versionPath, 'vocal-kick.v2.wav');
-    assert.equal(await fs.readFile(path.join(samplesDir, 'vocal-kick.v2.wav'), 'utf8'), 'WAV-V2');
+    assert.equal(
+      await fs.readFile(path.join(samplesDir, 'vocal-kick.v2.wav'), 'utf8'),
+      'WAV-V2',
+    );
 
     // 3. amend
     const amendRes = await amendSample({
@@ -70,7 +78,10 @@ test('sampleStore init -> commit -> amend -> updateMetadata -> delete lifecycle'
     assert.equal(meta.version, 2);
     assert.equal(meta.versions?.length, 2);
     assert.equal(meta.versions?.[0].path, 'vocal-kick.v1.wav');
-    assert.equal(meta.versions?.[1].description, 'Trimmed + normalized to -1dBFS');
+    assert.equal(
+      meta.versions?.[1].description,
+      'Trimmed + normalized to -1dBFS',
+    );
     assert.equal(meta.versions?.[1].path, 'vocal-kick.v2.wav');
 
     // 4. updateSampleMetadata preserves version history

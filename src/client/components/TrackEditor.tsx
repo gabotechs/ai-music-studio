@@ -3,10 +3,16 @@
  * IntelliSense (via `strudel.d.ts` stubs), inline JSDoc hover docs,
  * optional Vim mode, and `Cmd/Ctrl+Enter` live evaluation.
  */
-import { type Ref, useEffect, useImperativeHandle, useRef } from 'react';
+
 import { initVimMode, VimMode, type VimModeInstance } from 'monaco-vim';
+import { type Ref, useEffect, useImperativeHandle, useRef } from 'react';
 import { errorToDiagnostics } from '../lib/diagnostics';
-import { ensureMonacoConfigured, monaco, updateMonacoLocalSamples, waitForMonacoTheme } from '../lib/monaco';
+import {
+  ensureMonacoConfigured,
+  monaco,
+  updateMonacoLocalSamples,
+  waitForMonacoTheme,
+} from '../lib/monaco';
 import { STRUDEL_CALLABLES } from '../lib/strudelTypes';
 
 const VIM_LEADER = '<Space>';
@@ -27,7 +33,13 @@ function installVimDefaults() {
   });
 
   VimMode.Vim.map('jk', '<Esc>', 'insert');
-  VimMode.Vim.mapCommand(`${VIM_LEADER}s`, 'action', 'saveTrack', {}, { context: 'normal' });
+  VimMode.Vim.mapCommand(
+    `${VIM_LEADER}s`,
+    'action',
+    'saveTrack',
+    {},
+    { context: 'normal' },
+  );
 }
 
 export interface TrackEditorHandle {
@@ -59,7 +71,7 @@ export interface TrackEditorProps {
 /** Renders an editable Monaco Strudel code editor. */
 export function TrackEditor({
   ref,
-  placeholderText,
+  placeholderText: _placeholderText,
   vimMode = false,
   localSamples = [],
   onChange,
@@ -81,7 +93,8 @@ export function TrackEditor({
   onTogglePlayRef.current = onTogglePlay;
 
   useImperativeHandle(ref, () => ({
-    getValue: () => editorRef.current?.getValue() ?? pendingValueRef.current ?? '',
+    getValue: () =>
+      editorRef.current?.getValue() ?? pendingValueRef.current ?? '',
     setValue: (code, options) => {
       const editor = editorRef.current;
       if (!editor) {
@@ -228,7 +241,11 @@ export function TrackEditor({
                     lineNumber: endPos.lineNumber,
                     column: endPos.column + 1,
                   });
-                  editor.trigger('strudel', 'editor.action.triggerParameterHints', {});
+                  editor.trigger(
+                    'strudel',
+                    'editor.action.triggerParameterHints',
+                    {},
+                  );
                 } finally {
                   syncingRef.current = false;
                 }
@@ -254,7 +271,7 @@ export function TrackEditor({
       activeModel?.dispose();
       editorRef.current = null;
     };
-  }, [placeholderText]);
+  }, []);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -276,6 +293,9 @@ export function TrackEditor({
   }, [localSamples]);
 
   return (
-    <div ref={containerRef} className="h-full w-full overflow-hidden bg-zinc-900" />
+    <div
+      ref={containerRef}
+      className="h-full w-full overflow-hidden bg-zinc-900"
+    />
   );
 }

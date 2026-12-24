@@ -3,9 +3,15 @@ import path from 'node:path';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { StudioContext, type StudioContextValue } from '../context/StudioContext';
+import {
+  StudioContext,
+  type StudioContextValue,
+} from '../context/StudioContext';
+import {
+  setupTestStudioServer,
+  type TestStudioServer,
+} from '../test/studioServerHelper';
 import { ProjectSelector } from './ProjectSelector';
-import { setupTestStudioServer, type TestStudioServer } from '../test/studioServerHelper';
 
 function renderProjectSelector(
   activeProject: string | null,
@@ -49,7 +55,9 @@ describe('ProjectSelector (real server integration)', () => {
     });
 
     const openedPath = handleOpenFile.mock.calls[0][0] as string;
-    expect(openedPath).toBe(path.join(studio.projectsDir, 'sunset-groove', 'track.strudel'));
+    expect(openedPath).toBe(
+      path.join(studio.projectsDir, 'sunset-groove', 'track.strudel'),
+    );
 
     const stat = await fs.stat(openedPath);
     expect(stat.isFile()).toBe(true);
@@ -70,7 +78,9 @@ describe('ProjectSelector (real server integration)', () => {
 
     // Open dropdown and verify the seeded project is listed
     await user.click(screen.getByRole('button', { name: /ambient-sketch/i }));
-    const projectOption = await screen.findByRole('option', { name: /ambient-sketch/i });
+    const projectOption = await screen.findByRole('option', {
+      name: /ambient-sketch/i,
+    });
     expect(projectOption).toHaveAttribute('aria-selected', 'true');
 
     // Attempt to create a duplicate project and verify the real server error is rendered

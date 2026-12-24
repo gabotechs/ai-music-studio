@@ -1,4 +1,5 @@
 ---
+
 name: chop-audio
 description: Fetch, inspect, isolate, and chop audio files into local Strudel sample banks using yt-dlp, ffprobe, and ffmpeg. Use when sampling a track, slicing loops on a beat grid, or creating one-shots in projects/<name>/samples/.
 ---
@@ -10,12 +11,14 @@ Turn reference audio or local recordings into clean, click-free Strudel samples 
 ## How AI Music Studio Resolves Samples
 
 The studio server scans `projects/<song-slug>/samples/` before every `play`:
+
 - **Single file** (`projects/<song-slug>/samples/hit.wav`) -> `s("hit")`
 - **Folder bank** (`projects/<song-slug>/samples/vocal/00.wav`, `01.wav`, ...) -> `s("vocal:0 vocal:1 ...")`
 
 ## 1. Fetch Reference Audio (Optional)
 
 Download a reference track (URL or YouTube search query) as WAV into `projects/<song-slug>/reference/`:
+
 ```sh
 mkdir -p projects/<song-slug>/reference
 yt-dlp -x --audio-format wav --audio-quality 0 --no-playlist \
@@ -33,12 +36,14 @@ ffmpeg -i projects/<song-slug>/reference/source.wav -af volumedetect -f null -
 ```
 
 Beat/bar math for grid-aligned chops:
+
 - `beat_sec = 60 / BPM` (e.g., at 128 BPM: `0.46875s`)
 - `bar_sec = (60 / BPM) * 4` (e.g., at 128 BPM: `1.875s`)
 
 ## 3. Isolate a Frequency Band (Optional)
 
 Filter the source before chopping if you only want a specific range:
+
 ```sh
 # Bass (lowpass @ 220 Hz)
 ffmpeg -y -i projects/<song-slug>/reference/source.wav \
@@ -59,7 +64,9 @@ ffmpeg -y -i projects/<song-slug>/reference/source.wav \
 ## 4. Chop Into a Strudel Sample Bank
 
 ### Beat-synced multi-slice bank
+
 Slice a loop into equal chunks (always add a ~5ms fade-in/out to prevent clicks):
+
 ```sh
 # Example: 8 slices of 1 beat (0.46875s at 128 BPM) starting at 15.0s -> bank "vocal"
 mkdir -p projects/<song-slug>/samples/vocal
@@ -70,7 +77,9 @@ ffmpeg -y -ss 15.0 -t 3.75 -i projects/<song-slug>/reference/source.wav \
 ```
 
 ### Single one-shot sample
+
 Extract a single hit or phrase with optional loudness normalization (`loudnorm`):
+
 ```sh
 ffmpeg -y -ss 30.0 -t 0.46875 -i projects/<song-slug>/reference/source.wav \
   -af "afade=t=in:st=0:d=0.005,afade=t=out:st=0.46375:d=0.005,loudnorm=I=-14:TP=-1.5:LRA=11" \
@@ -80,11 +89,12 @@ ffmpeg -y -ss 30.0 -t 0.46875 -i projects/<song-slug>/reference/source.wav \
 ## 5. Use in Strudel
 
 Play the chopped bank or one-shot directly in `projects/<song-slug>/track.strudel`:
+
 ```js
 // Sequence slices from a bank
-s("vocal:0 vocal:1 vocal:2 vocal:3").gain(0.75)
+s('vocal:0 vocal:1 vocal:2 vocal:3').gain(0.75);
 
 // Trigger a one-shot
-s("~ hook ~ hook").gain(0.7)
+s('~ hook ~ hook').gain(0.7);
 ```
 Then save `projects/<song-slug>/track.strudel` — the running studio watches the file, reloads `/samples/strudel.json` automatically, and you can verify evaluation with `npm run studio:status`.

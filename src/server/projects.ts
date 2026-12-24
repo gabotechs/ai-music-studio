@@ -29,11 +29,13 @@ export function slugifyProjectName(rawName: string): string {
  * Lists all song projects under `projectsDir`, sorted by most recently
  * modified first.
  */
-export async function listProjects(projectsDir: string): Promise<ProjectSummary[]> {
-  let entries;
-  try {
-    entries = await fs.readdir(projectsDir, { withFileTypes: true });
-  } catch {
+export async function listProjects(
+  projectsDir: string,
+): Promise<ProjectSummary[]> {
+  const entries = await fs
+    .readdir(projectsDir, { withFileTypes: true })
+    .catch(() => null);
+  if (!entries) {
     return [];
   }
 
@@ -71,7 +73,9 @@ export async function listProjects(projectsDir: string): Promise<ProjectSummary[
       // Ignore unreadable directories
     }
 
-    const entryName = tracks.includes('track.strudel') ? 'track.strudel' : (tracks[0] ?? null);
+    const entryName = tracks.includes('track.strudel')
+      ? 'track.strudel'
+      : (tracks[0] ?? null);
     projects.push({
       name: entry.name,
       entryFile: entryName ? path.join(projectDir, entryName) : null,
@@ -80,14 +84,19 @@ export async function listProjects(projectsDir: string): Promise<ProjectSummary[
     });
   }
 
-  return projects.sort((a, b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name));
+  return projects.sort(
+    (a, b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name),
+  );
 }
 
 /**
  * Scaffolds a new song project under `projectsDir/<slug>/` with a starter
  * `track.strudel`, `notes.md`, and `samples/.gitkeep`.
  */
-export async function createProject(projectsDir: string, rawName: string): Promise<ProjectSummary> {
+export async function createProject(
+  projectsDir: string,
+  rawName: string,
+): Promise<ProjectSummary> {
   const slug = slugifyProjectName(rawName);
   if (!slug) {
     throw new ProjectError(`Invalid project name: "${rawName}"`, 400);

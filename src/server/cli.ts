@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
 /**
  * CLI controller for the AI Music Studio local Strudel runtime and sample
  * version management, built with Commander.
@@ -6,10 +7,9 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { Command } from 'commander';
+import type { StudioStatus } from '../shared/protocol.ts';
 import { findChrome } from './chrome.ts';
-import { createStudioServer } from './server.ts';
 import { getProjectsDir, getSamplesDir } from './paths.ts';
 import { createProject } from './projects.ts';
 import {
@@ -18,7 +18,7 @@ import {
   deleteSample,
   initSample,
 } from './sampleStore.ts';
-import type { StudioStatus } from '../shared/protocol.ts';
+import { createStudioServer } from './server.ts';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.STRUDEL_PORT || 4322);
@@ -34,13 +34,18 @@ async function resolveTrackPath(input: string): Promise<string> {
   const projectPath = path.join(getProjectsDir(), input);
   try {
     const stat = await fs.stat(projectPath);
-    return stat.isDirectory() ? path.join(projectPath, 'track.strudel') : projectPath;
+    return stat.isDirectory()
+      ? path.join(projectPath, 'track.strudel')
+      : projectPath;
   } catch {}
 
   return absPath;
 }
 
-function resolveSamplesTargetDir(opts: { dir?: string; project?: string }): string {
+function resolveSamplesTargetDir(opts: {
+  dir?: string;
+  project?: string;
+}): string {
   if (opts.dir) return path.resolve(opts.dir);
   if (opts.project) return path.join(getProjectsDir(), opts.project, 'samples');
   return getSamplesDir();
@@ -84,7 +89,10 @@ async function cmdPlay(file: string) {
     if (shuttingDown) return;
     shuttingDown = true;
     chrome?.kill('SIGTERM');
-    await Promise.race([studio.close(), new Promise((r) => setTimeout(r, 500))]);
+    await Promise.race([
+      studio.close(),
+      new Promise((r) => setTimeout(r, 500)),
+    ]);
     process.exit(0);
   };
 
@@ -110,19 +118,25 @@ async function cmdPlay(file: string) {
   const status = await waitForConnection();
   console.log(`Engine connected (audioState=${status.audioState})`);
   console.log(`Loaded ${absPath} (press Play in the studio to start playback)`);
-  console.log(`Watching ${absPath} for changes... (Ctrl+C or close window to stop)`);
+  console.log(
+    `Watching ${absPath} for changes... (Ctrl+C or close window to stop)`,
+  );
 }
 
 const program = new Command();
 
 program
   .name('ai-music-studio')
-  .description('CLI for AI Music Studio playback, projects, and sample versioning')
+  .description(
+    'CLI for AI Music Studio playback, projects, and sample versioning',
+  )
   .version('0.1.0');
 
 program
   .command('new <name>')
-  .description('Scaffold a new song project under the studio projects directory')
+  .description(
+    'Scaffold a new song project under the studio projects directory',
+  )
   .action(async (rawName: string) => {
     const projectsDir = getProjectsDir();
     const project = await createProject(projectsDir, rawName);
@@ -156,9 +170,18 @@ program
 
 program
   .command('render [path]')
-  .description('Render a .strudel track or inline snippet offline to a .wav file via headless Chrome')
-  .option('-c, --code <strudel>', 'Inline Strudel code to render (e.g. an isolated melody)')
-  .option('-d, --duration <seconds>', 'Duration in seconds to render (0.5 - 60)', '8')
+  .description(
+    'Render a .strudel track or inline snippet offline to a .wav file via headless Chrome',
+  )
+  .option(
+    '-c, --code <strudel>',
+    'Inline Strudel code to render (e.g. an isolated melody)',
+  )
+  .option(
+    '-d, --duration <seconds>',
+    'Duration in seconds to render (0.5 - 60)',
+    '8',
+  )
   .option('-o, --out <file>', 'Output .wav file path (defaults to a temp file)')
   .action(
     async (
@@ -245,7 +268,10 @@ sampleCmd
   .command('init <name> <wavPath>')
   .description('Initialize a new versioned sample (v1) from a .wav file')
   .option('-d, --description <desc>', 'Sample description', '')
-  .option('-p, --project <project>', 'Target project name (uses <project>/samples)')
+  .option(
+    '-p, --project <project>',
+    'Target project name (uses <project>/samples)',
+  )
   .option('--dir <dir>', 'Explicit samples directory path')
   .action(
     async (
@@ -269,7 +295,10 @@ sampleCmd
   .command('commit <name> <wavPath>')
   .description('Commit a new revision (vN+1) to an existing sample')
   .option('-d, --description <desc>', 'Revision description', '')
-  .option('-p, --project <project>', 'Target project name (uses <project>/samples)')
+  .option(
+    '-p, --project <project>',
+    'Target project name (uses <project>/samples)',
+  )
   .option('--dir <dir>', 'Explicit samples directory path')
   .action(
     async (
@@ -294,7 +323,10 @@ sampleCmd
   .alias('ammend')
   .description('Overwrite the latest revision of an existing sample')
   .option('-d, --description <desc>', 'Updated revision description')
-  .option('-p, --project <project>', 'Target project name (uses <project>/samples)')
+  .option(
+    '-p, --project <project>',
+    'Target project name (uses <project>/samples)',
+  )
   .option('--dir <dir>', 'Explicit samples directory path')
   .action(
     async (
@@ -316,8 +348,13 @@ sampleCmd
 
 sampleCmd
   .command('delete <name>')
-  .description('Delete a sample, its .yaml sidecar, and all versioned .wav files')
-  .option('-p, --project <project>', 'Target project name (uses <project>/samples)')
+  .description(
+    'Delete a sample, its .yaml sidecar, and all versioned .wav files',
+  )
+  .option(
+    '-p, --project <project>',
+    'Target project name (uses <project>/samples)',
+  )
   .option('--dir <dir>', 'Explicit samples directory path')
   .action(async (name: string, opts: { project?: string; dir?: string }) => {
     const samplesDir = resolveSamplesTargetDir(opts);

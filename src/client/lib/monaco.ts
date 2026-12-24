@@ -2,10 +2,11 @@
  * Configures Monaco Editor with Strudel's TypeScript `.d.ts` stubs and
  * official VS Code TextMate highlighting + `one-dark-pro` theme via Shiki.
  */
-import * as monaco from 'monaco-editor';
+
 import { shikiToMonaco } from '@shikijs/monaco';
-import { createHighlighter } from 'shiki';
 import { Pattern } from '@strudel/web';
+import * as monaco from 'monaco-editor';
+import { createHighlighter } from 'shiki';
 import { buildLocalSamplesDts, STRUDEL_BASE_DTS } from './strudelTypes';
 
 let initialized = false;
@@ -23,11 +24,17 @@ function buildRuntimePatternDts(): string {
     documented.add(match[1]);
   }
 
-  const proto = (Pattern as { prototype?: Record<string, unknown> } | undefined)?.prototype;
+  const proto = (Pattern as { prototype?: Record<string, unknown> } | undefined)
+    ?.prototype;
   if (!proto) return '';
 
   const extraMethods = Object.getOwnPropertyNames(proto)
-    .filter((name) => /^[A-Za-z_$][\w$]*$/.test(name) && name !== 'constructor' && !documented.has(name))
+    .filter(
+      (name) =>
+        /^[A-Za-z_$][\w$]*$/.test(name) &&
+        name !== 'constructor' &&
+        !documented.has(name),
+    )
     .sort()
     .map((name) => `  ${name}(...args: any[]): Pattern;`)
     .join('\n');

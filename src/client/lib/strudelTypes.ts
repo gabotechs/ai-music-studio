@@ -293,7 +293,9 @@ export function buildLocalSamplesDts(localSamples: string[]): string {
  */
 export const STRUDEL_CALLABLES: ReadonlySet<string> = (() => {
   const names = new Set<string>();
-  for (const match of STRUDEL_BASE_DTS.matchAll(/(?:declare function|^\s+)([A-Za-z_]\w*)\s*\(/gm)) {
+  for (const match of STRUDEL_BASE_DTS.matchAll(
+    /(?:declare function|^\s+)([A-Za-z_]\w*)\s*\(/gm,
+  )) {
     names.add(match[1]);
   }
   return names;

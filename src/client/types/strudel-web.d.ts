@@ -48,8 +48,13 @@ declare module '@strudel/web' {
     prebake?: () => Promise<void> | void;
   }
 
-  export function initStrudel(options?: InitStrudelOptions): Promise<StrudelRepl>;
-  export function evaluate(code: string, autoplay?: boolean): Promise<StrudelPattern | undefined>;
+  export function initStrudel(
+    options?: InitStrudelOptions,
+  ): Promise<StrudelRepl>;
+  export function evaluate(
+    code: string,
+    autoplay?: boolean,
+  ): Promise<StrudelPattern | undefined>;
   export function hush(): void;
   export function initAudio(): Promise<void>;
   export function getAudioContext(): AudioContext | null;

@@ -4,17 +4,17 @@
  * and exposes `bootStrudel`, `playPatch`, and `stopPlayback`.
  */
 import {
-  initStrudel,
   evaluate,
+  getAudioContext,
   hush,
   initAudio,
-  getAudioContext,
-  setAudioContext,
-  superdough,
+  initStrudel,
   registerSynthSounds,
-  samples,
   type StrudelPattern,
   type StrudelRepl,
+  samples,
+  setAudioContext,
+  superdough,
 } from '@strudel/web';
 import type { SampleMap } from '../../shared/protocol';
 import { scheduleTimelineAnalysis } from './timelineStore';
@@ -41,11 +41,20 @@ let parkedCycle = 0;
 export function getPlaybackSnapshot(): PlaybackSnapshot {
   const scheduler = activeRepl?.scheduler;
   const started = Boolean(scheduler?.started ?? activeRepl?.state?.started);
-  const rawNow = started && typeof scheduler?.now === 'function' ? Number(scheduler.now()) : parkedCycle;
-  const cps = typeof scheduler?.cps === 'number' && scheduler.cps > 0 ? scheduler.cps : 0.5;
+  const rawNow =
+    started && typeof scheduler?.now === 'function'
+      ? Number(scheduler.now())
+      : parkedCycle;
+  const cps =
+    typeof scheduler?.cps === 'number' && scheduler.cps > 0
+      ? scheduler.cps
+      : 0.5;
   const pattern = started
     ? (activeRepl?.state?.pattern ?? scheduler?.pattern ?? lastEvaluatedPattern)
-    : (lastEvaluatedPattern ?? activeRepl?.state?.pattern ?? scheduler?.pattern ?? null);
+    : (lastEvaluatedPattern ??
+      activeRepl?.state?.pattern ??
+      scheduler?.pattern ??
+      null);
   return {
     now: Number.isFinite(rawNow) && rawNow >= 0 ? rawNow : 0,
     cps,
@@ -57,7 +66,8 @@ export function getPlaybackSnapshot(): PlaybackSnapshot {
 
 /** Seeks the Strudel scheduler (and parked playhead) to `targetCycle`. */
 export function seekPlayback(targetCycle: number): void {
-  const safeCycle = Number.isFinite(targetCycle) && targetCycle >= 0 ? targetCycle : 0;
+  const safeCycle =
+    Number.isFinite(targetCycle) && targetCycle >= 0 ? targetCycle : 0;
   parkedCycle = safeCycle;
   const scheduler = activeRepl?.scheduler;
   if (scheduler) {
@@ -147,7 +157,10 @@ export async function refreshLocalSamples(): Promise<string[]> {
 }
 
 /** Boots Strudel with an explicit `AudioContext` and loads local samples. */
-export async function bootStrudel(): Promise<{ audioState: string; localSamples: string[] }> {
+export async function bootStrudel(): Promise<{
+  audioState: string;
+  localSamples: string[];
+}> {
   if (!booted) {
     audioContext = new AudioContext();
     activeRepl = await initStrudel({
@@ -168,7 +181,9 @@ export async function bootStrudel(): Promise<{ audioState: string; localSamples:
 }
 
 /** Refreshes local samples, evaluates a `.strudel` patch, and starts playback. */
-export async function playPatch(code: string): Promise<{ audioState: string; localSamples: string[] }> {
+export async function playPatch(
+  code: string,
+): Promise<{ audioState: string; localSamples: string[] }> {
   await ensureAudio();
   const localSamples = await refreshLocalSamples();
   lastEvalError = null;
@@ -242,7 +257,9 @@ export async function renderPatchOffline(
     throw evalError;
   }
   if (!pattern || typeof pattern.queryArc !== 'function') {
-    throw new Error('Evaluated code did not produce a playable Strudel pattern.');
+    throw new Error(
+      'Evaluated code did not produce a playable Strudel pattern.',
+    );
   }
 
   const cps = repl?.scheduler?.cps ?? repl?.state?.scheduler?.cps ?? 0.5;

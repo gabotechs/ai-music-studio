@@ -85,7 +85,10 @@ function toDiagnostic(
 }
 
 /** Returns the trimmed non-whitespace range of a 1-based line in `lines`. */
-function lineRange(lines: LineInfo[], lineNumber: number): { from: number; to: number } {
+function lineRange(
+  lines: LineInfo[],
+  lineNumber: number,
+): { from: number; to: number } {
   const safeLine = clamp(lineNumber, 1, lines.length);
   const line = lines[safeLine - 1];
   const leadingSpaces = line.text.length - line.text.trimStart().length;
@@ -102,13 +105,18 @@ function maskComments(code: string): string {
 }
 
 /** Converts a thrown Strudel evaluation error into diagnostics with source ranges. */
-export function errorToDiagnostics(err: unknown, code: string): StrudelDiagnostic[] {
+export function errorToDiagnostics(
+  err: unknown,
+  code: string,
+): StrudelDiagnostic[] {
   const lines = splitLines(code);
   const maskedCode = maskComments(code);
   const error = err instanceof Error ? (err as AcornLikeError) : null;
   const rawMessage = error?.message || String(err);
   const message =
-    error?.name && !rawMessage.startsWith(error.name) && !rawMessage.startsWith('[mini]')
+    error?.name &&
+    !rawMessage.startsWith(error.name) &&
+    !rawMessage.startsWith('[mini]')
       ? `${error.name}: ${rawMessage}`
       : rawMessage;
 
@@ -155,32 +163,58 @@ export function errorToDiagnostics(err: unknown, code: string): StrudelDiagnosti
     const re = new RegExp(`\\b${ident}\\b`);
     const match = re.exec(maskedCode);
     if (match) {
-      return [toDiagnostic(lines, match.index, match.index + ident.length, message, 'strudel')];
+      return [
+        toDiagnostic(
+          lines,
+          match.index,
+          match.index + ident.length,
+          message,
+          'strudel',
+        ),
+      ];
     }
   }
 
   // 3b. TypeError: "...<prop> is not a function" or "<ident> is not a function"
   // Strudel's transpiler strips comments and collapses multiline chains, so stack
   // line numbers don't match the original source; pinpointing the method/ident is exact.
-  const methodNotFnMatch = rawMessage.match(/\.([A-Za-z_$][\w$]*)\s+is not a function$/);
+  const methodNotFnMatch = rawMessage.match(
+    /\.([A-Za-z_$][\w$]*)\s+is not a function$/,
+  );
   if (methodNotFnMatch) {
     const method = methodNotFnMatch[1];
     const re = new RegExp(`\\.${method}\\b`);
     const match = re.exec(maskedCode);
     if (match) {
       return [
-        toDiagnostic(lines, match.index + 1, match.index + 1 + method.length, message, 'strudel'),
+        toDiagnostic(
+          lines,
+          match.index + 1,
+          match.index + 1 + method.length,
+          message,
+          'strudel',
+        ),
       ];
     }
   }
 
-  const identNotFnMatch = rawMessage.match(/^([A-Za-z_$][\w$]*) is not a function$/);
+  const identNotFnMatch = rawMessage.match(
+    /^([A-Za-z_$][\w$]*) is not a function$/,
+  );
   if (identNotFnMatch) {
     const ident = identNotFnMatch[1];
     const re = new RegExp(`\\b${ident}\\b`);
     const match = re.exec(maskedCode);
     if (match) {
-      return [toDiagnostic(lines, match.index, match.index + ident.length, message, 'strudel')];
+      return [
+        toDiagnostic(
+          lines,
+          match.index,
+          match.index + ident.length,
+          message,
+          'strudel',
+        ),
+      ];
     }
   }
 

@@ -1,4 +1,5 @@
 ---
+
 name: setup-strudel
 description: Set up and verify local Strudel playback for AI Music Studio. Use when bootstrapping a workstation, diagnosing silent playback, opening a .strudel track manually, or choosing the local runtime for interface-free live playback.
 ---

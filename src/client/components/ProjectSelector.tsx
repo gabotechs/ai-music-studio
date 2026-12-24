@@ -4,8 +4,15 @@
  * updates the server's active file/project state so LLMs querying `/status`
  * or editing files stay in sync with the UI.
  */
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+
 import { Check, ChevronsUpDown, FolderOpen, Plus } from 'lucide-react';
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { ProjectSummary } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
 import { createProject, fetchProjects } from '../lib/api';
@@ -52,7 +59,10 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
   useEffect(() => {
     if (!open) return;
     const handlePointerDown = (event: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
         setOpen(false);
         setCreating(false);
         setError(null);
@@ -124,7 +134,9 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
       >
         <span className="flex min-w-0 items-center gap-1.5">
           <FolderOpen className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-          <span className="truncate">{activeProject ?? 'Select project...'}</span>
+          <span className="truncate">
+            {activeProject ?? 'Select project...'}
+          </span>
         </span>
         <ChevronsUpDown className="h-3 w-3 shrink-0 text-zinc-500" />
       </button>
@@ -137,9 +149,13 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
         >
           <div className="max-h-60 overflow-y-auto p-1">
             {loading && projects.length === 0 ? (
-              <div className="px-2 py-2 text-xs text-zinc-500">Loading projects...</div>
+              <div className="px-2 py-2 text-xs text-zinc-500">
+                Loading projects...
+              </div>
             ) : projects.length === 0 ? (
-              <div className="px-2 py-2 text-xs italic text-zinc-500">No projects yet</div>
+              <div className="px-2 py-2 text-xs italic text-zinc-500">
+                No projects yet
+              </div>
             ) : (
               projects.map((project) => {
                 const isActive = project.name === activeProject;
@@ -161,9 +177,12 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
                     <span className="truncate font-medium">{project.name}</span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       <span className="text-[10px] text-zinc-500">
-                        {project.trackCount} {project.trackCount === 1 ? 'track' : 'tracks'}
+                        {project.trackCount}{' '}
+                        {project.trackCount === 1 ? 'track' : 'tracks'}
                       </span>
-                      {isActive && <Check className="h-3 w-3 text-emerald-400" />}
+                      {isActive && (
+                        <Check className="h-3 w-3 text-emerald-400" />
+                      )}
                     </span>
                   </button>
                 );
@@ -173,7 +192,10 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
 
           <div className="border-t border-zinc-800 p-1.5">
             {creating ? (
-              <form onSubmit={(e) => void handleCreateProject(e)} className="flex flex-col gap-1.5">
+              <form
+                onSubmit={(e) => void handleCreateProject(e)}
+                className="flex flex-col gap-1.5"
+              >
                 <input
                   ref={inputRef}
                   type="text"
@@ -186,7 +208,9 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
                   disabled={submitting}
                   className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none"
                 />
-                {error && <div className="text-[11px] text-rose-400">{error}</div>}
+                {error && (
+                  <div className="text-[11px] text-rose-400">{error}</div>
+                )}
                 <div className="flex items-center justify-end gap-1">
                   <button
                     type="button"

@@ -13,7 +13,10 @@ test('serializeSampleYaml and parseSampleYaml round-trip plain and special strin
 });
 
 test('parseSampleYaml uses fallbackName when name is missing', () => {
-  const parsed = parseSampleYaml('description: Warm sub bass hit\n', 'sub-bass');
+  const parsed = parseSampleYaml(
+    'description: Warm sub bass hit\n',
+    'sub-bass',
+  );
   assert.equal(parsed.name, 'sub-bass');
   assert.equal(parsed.description, 'Warm sub bass hit');
 });

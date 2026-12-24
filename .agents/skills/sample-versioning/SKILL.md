@@ -1,4 +1,5 @@
 ---
+
 name: sample-versioning
 description: Manage versioned audio samples using the flat <id>.vN.wav + <id>.yaml layout and the AI Music Studio CLI (init, commit, amend, delete) so every edit is non-destructive, reversible, and immediately reflected in the studio UI.
 ---
@@ -21,6 +22,7 @@ Versioned samples live directly in a `samples/` directory (no `.versions/` subfo
 ```
 
 User projects and shared samples are stored outside the repository (resolved via `src/server/paths.ts`):
+
 - **macOS / Linux:** `~/.ai-music-studio/projects/<project>/samples/` and `~/.ai-music-studio/samples/`
 - **Windows:** `%APPDATA%\ai-music-studio\projects\<project>\samples\`
 - **Override:** `AI_MUSIC_STUDIO_HOME`
@@ -58,29 +60,34 @@ versions:
 All CLI commands use the shared store (`src/server/sampleStore.ts`) and automatically notify the running studio server (`POST /samples/notify`) so the browser UI refreshes immediately over SSE (`samples-changed`).
 
 ### Target directory flags (supported on all subcommands)
+
 - `-p, --project <project>` — Target `~/.ai-music-studio/projects/<project>/samples` (most common).
 - `--dir <dir>` — Explicit samples directory path.
-- *(neither flag)* — Defaults to user shared samples (`~/.ai-music-studio/samples`).
+- _(neither flag)_ — Defaults to user shared samples (`~/.ai-music-studio/samples`).
 
 ### `sample init` — Create a new versioned sample (`v1`)
+
 ```sh
 npm run studio -- sample init <name> <wavPath> -p <project> -d "<description>"
 ```
 Writes `<id>.v1.wav` and `<id>.yaml` with `version: 1`.
 
 ### `sample commit` — Add a new revision (`vN+1`)
+
 ```sh
 npm run studio -- sample commit <name> <wavPath> -p <project> -d "<what changed in this version>"
 ```
 Writes `<id>.v<N+1>.wav`, appends it to `versions`, and sets `version: N+1` as active. **Use this for every meaningful audio edit** (trimming, pitching, EQ, normalization, chopping) so the user can A/B compare or revert in the UI.
 
 ### `sample amend` — Overwrite the latest revision in place
+
 ```sh
 npm run studio -- sample amend <name> <wavPath> -p <project> -d "<updated description>"
 ```
 Replaces the latest version's `.wav` file and updates its `createdAt` (and `description` if provided). Use this only when fixing a botched take/export that shouldn't clutter history.
 
 ### `sample delete` — Remove a sample and all its versions
+
 ```sh
 npm run studio -- sample delete <name> -p <project>
 ```
@@ -91,14 +98,17 @@ Deletes `<id>.yaml` and every `.wav` referenced in `versions`.
 ## 4. Recommended Agent Workflow
 
 1. **Find the active project** first:
+
    ```sh
    npm run studio -- status
    ```
+
    Check `activeProject` and `projectsDir` in the JSON output.
 2. **Read the active version** from `<projectsDir>/<activeProject>/samples/<id>.yaml` (use the entry matching `version`).
 3. **Process into a temporary `.wav`** (never overwrite `<id>.vN.wav` in place).
 4. **Verify the processed `.wav`** (check duration, peak dBFS, pitch, no clipping/truncation). For melodic/tonal samples, **always tune the `.wav` itself to `C2` (MIDI 36, `65.41 Hz`)** before committing so every version plays in tune out of the box without `.transpose(...)` in `.strudel`.
 5. **Commit the new revision** via the CLI with a concise, informative `-d` description:
+
    ```sh
    npm run studio -- sample commit <id> /path/to/processed.wav -p <activeProject> -d "Trimmed silence, tuned to C4, normalized -1dBFS"
    ```

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { type ChildProcess, spawn } from 'node:child_process';
 /**
  * Unified dev runner: starts the Hono API server (`tsx watch`) and Vite UI
  * server (`vite`) together with clean prefixed logs and graceful shutdown.
@@ -10,7 +11,6 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, type ChildProcess } from 'node:child_process';
 
 const SERVER_PORT = Number(process.env.STRUDEL_PORT || 4322);
 const UI_PORT = 5173;
@@ -56,7 +56,11 @@ async function waitForUrl(url: string, timeoutMs = 15000): Promise<void> {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-function prefixStream(stream: NodeJS.ReadableStream | null, label: string, color: string) {
+function prefixStream(
+  stream: NodeJS.ReadableStream | null,
+  label: string,
+  color: string,
+) {
   if (!stream) return;
   let buffer = '';
   stream.on('data', (chunk: Buffer) => {
@@ -71,7 +75,8 @@ function prefixStream(stream: NodeJS.ReadableStream | null, label: string, color
 }
 
 const binExt = process.platform === 'win32' ? '.cmd' : '';
-const localBin = (name: string) => path.resolve('node_modules', '.bin', `${name}${binExt}`);
+const localBin = (name: string) =>
+  path.resolve('node_modules', '.bin', `${name}${binExt}`);
 
 const children: ChildProcess[] = [];
 let shuttingDown = false;
@@ -127,7 +132,10 @@ if (targetArg) {
   const url = `${UI_URL}/?file=${encodeURIComponent(absPath)}`;
   const chromePath = await findChrome();
   if (chromePath) {
-    const profileDir = path.join(os.tmpdir(), 'ai-music-studio-chrome-dev-profile');
+    const profileDir = path.join(
+      os.tmpdir(),
+      'ai-music-studio-chrome-dev-profile',
+    );
     const chrome = spawn(
       chromePath,
       [

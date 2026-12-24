@@ -1,15 +1,24 @@
-import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createProject, listProjects, ProjectError, slugifyProjectName } from './projects.ts';
+import { describe, it } from 'node:test';
 import { getProjectsDir, getStudioHomeDir } from './paths.ts';
+import {
+  createProject,
+  listProjects,
+  ProjectError,
+  slugifyProjectName,
+} from './projects.ts';
 
 describe('paths', () => {
   it('resolves OS-appropriate studio home and projects directories', () => {
     assert.equal(
-      getStudioHomeDir({ platform: 'darwin', env: {}, homedir: '/Users/alice' }),
+      getStudioHomeDir({
+        platform: 'darwin',
+        env: {},
+        homedir: '/Users/alice',
+      }),
       path.join('/Users/alice', '.ai-music-studio'),
     );
     assert.equal(
@@ -55,18 +64,25 @@ describe('projects', () => {
   });
 
   it('creates a new project and lists it with its entry file', async () => {
-    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-music-studio-projects-'));
+    const tmpDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'ai-music-studio-projects-'),
+    );
     try {
       const created = await createProject(tmpDir, 'Midnight Synth');
       assert.equal(created.name, 'midnight-synth');
       assert.equal(created.trackCount, 1);
-      assert.equal(created.entryFile, path.join(tmpDir, 'midnight-synth', 'track.strudel'));
+      assert.equal(
+        created.entryFile,
+        path.join(tmpDir, 'midnight-synth', 'track.strudel'),
+      );
 
       // Verify scaffolded files exist
       const trackContent = await fs.readFile(created.entryFile, 'utf8');
       assert.match(trackContent, /midnight-synth/);
       await fs.access(path.join(tmpDir, 'midnight-synth', 'notes.md'));
-      await fs.access(path.join(tmpDir, 'midnight-synth', 'samples', '.gitkeep'));
+      await fs.access(
+        path.join(tmpDir, 'midnight-synth', 'samples', '.gitkeep'),
+      );
 
       const listed = await listProjects(tmpDir);
       assert.equal(listed.length, 1);

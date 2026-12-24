@@ -99,7 +99,9 @@ export function useAudioRecorder(): AudioRecorderState {
 
       recorder.onstop = async () => {
         setState('processing');
-        const rawBlob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const rawBlob = new Blob(chunksRef.current, {
+          type: recorder.mimeType || 'audio/webm',
+        });
         cleanupCapture();
 
         let wav: Blob | null = null;
@@ -114,7 +116,11 @@ export function useAudioRecorder(): AudioRecorderState {
             await decodeCtx.close();
           }
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Failed to decode recorded audio.');
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Failed to decode recorded audio.',
+          );
         }
 
         setState('idle');
@@ -143,14 +149,16 @@ export function useAudioRecorder(): AudioRecorderState {
       rafRef.current = requestAnimationFrame(tick);
     } catch (err) {
       cleanupCapture();
-      setError(err instanceof Error ? err.message : 'Microphone access denied.');
+      setError(
+        err instanceof Error ? err.message : 'Microphone access denied.',
+      );
       setState('idle');
     }
   }, [cleanupCapture]);
 
   const stopRecording = useCallback((): Promise<Blob | null> => {
     const recorder = mediaRecorderRef.current;
-    if (!recorder || recorder.state !== 'recording') {
+    if (recorder?.state !== 'recording') {
       return Promise.resolve(null);
     }
     return new Promise<Blob | null>((resolve) => {

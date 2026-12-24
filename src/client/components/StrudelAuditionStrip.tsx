@@ -2,8 +2,9 @@
  * Compact Strudel audition strip for testing a sample with pitch, transpose,
  * or pattern snippets directly inside the studio.
  */
-import { useEffect, useState } from 'react';
+
 import { Play, Square } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useStudio } from '../context/StudioContext';
 
 export interface StrudelAuditionStripProps {
@@ -13,7 +14,9 @@ export interface StrudelAuditionStripProps {
 
 export function StrudelAuditionStrip({ sampleId }: StrudelAuditionStripProps) {
   const { status, handleAudition, handleStop } = useStudio();
-  const [snippet, setSnippet] = useState(`note("c4 d4 e4 g4").s("${sampleId}")`);
+  const [snippet, setSnippet] = useState(
+    `note("c4 d4 e4 g4").s("${sampleId}")`,
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

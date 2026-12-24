@@ -2,8 +2,9 @@
  * Dedicated Sample Editor view composing the waveform viewer, Strudel audition
  * strip, metadata editor, and version timeline for a selected sample.
  */
-import { useCallback, useEffect, useState } from 'react';
+
 import { ArrowLeft, AudioWaveform, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import type { SampleInfo } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
 import { deleteSample, fetchProjectTree, setSampleVersion } from '../lib/api';
@@ -18,7 +19,11 @@ interface SampleEditorProps {
   onSampleUpdated: (next: SampleInfo | null) => void;
 }
 
-export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorProps) {
+export function SampleEditor({
+  sample,
+  onClose,
+  onSampleUpdated,
+}: SampleEditorProps) {
   const { samplesRevision, handleRefreshSamples } = useStudio();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletingSample, setDeletingSample] = useState(false);
@@ -26,6 +31,7 @@ export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorP
   const [error, setError] = useState<string | null>(null);
   const [cacheBust, setCacheBust] = useState(() => Date.now());
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset editor state and bust audio cache when sample changes
   useEffect(() => {
     setConfirmDelete(false);
     setError(null);
@@ -35,7 +41,8 @@ export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorP
   const refreshSampleFromServer = useCallback(async () => {
     const tree = await fetchProjectTree();
     if (!tree) return;
-    const list = sample.scope === 'project' ? tree.projectSamples : tree.sharedSamples;
+    const list =
+      sample.scope === 'project' ? tree.projectSamples : tree.sharedSamples;
     const found = list.find((s) => s.id === sample.id) ?? null;
     onSampleUpdated(found);
   }, [sample.id, sample.scope, onSampleUpdated]);
@@ -90,7 +97,9 @@ export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorP
           </button>
           <div className="flex items-center gap-2">
             <AudioWaveform className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">{sample.name}</h2>
+            <h2 className="text-sm font-semibold text-zinc-100">
+              {sample.name}
+            </h2>
             <code className="rounded bg-zinc-900 px-2 py-0.5 font-mono text-xs text-sky-400">
               s(&quot;{sample.id}&quot;)
             </code>
@@ -129,7 +138,9 @@ export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorP
         />
         <SampleVersionTimeline
           sampleId={sample.id}
-          file={decodeURIComponent(sample.url.split('/').pop() ?? `${sample.id}.wav`)}
+          file={decodeURIComponent(
+            sample.url.split('/').pop() ?? `${sample.id}.wav`,
+          )}
           version={sample.version}
           versions={sample.versions}
           switchingVersion={switchingVersion}
@@ -143,22 +154,29 @@ export function SampleEditor({ sample, onClose, onSampleUpdated }: SampleEditorP
           aria-modal="true"
           aria-labelledby="delete-sample-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={() => {
-            if (!deletingSample) setConfirmDelete(false);
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingSample) {
+              setConfirmDelete(false);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !deletingSample) {
+              setConfirmDelete(false);
+            }
           }}
         >
-          <div
-            className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900 p-5 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 id="delete-sample-title" className="text-sm font-semibold text-zinc-100">
+          <div className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
+            <h3
+              id="delete-sample-title"
+              className="text-sm font-semibold text-zinc-100"
+            >
               Delete sample?
             </h3>
             <p className="mt-2 text-xs leading-relaxed text-zinc-400">
               Are you sure you want to delete{' '}
               <span className="font-medium text-zinc-200">{sample.name}</span> (
-              <code className="font-mono text-zinc-300">{sample.id}</code>)? This removes the
-              sample, its metadata, and all saved versions.
+              <code className="font-mono text-zinc-300">{sample.id}</code>)?
+              This removes the sample, its metadata, and all saved versions.
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button
