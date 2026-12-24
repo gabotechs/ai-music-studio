@@ -9,7 +9,8 @@
     "dev": "tsx scripts/dev.ts",
     "dev:server": "tsx watch src/server/dev.ts",
     "dev:ui": "vite",
-    "test": "tsx --test src/client/lib/diagnostics.test.ts src/client/lib/timeline.test.ts src/client/lib/wav.test.ts src/shared/sampleMetadata.test.ts src/server/projects.test.ts src/server/sampleStore.test.ts",
+    "test": "tsx --test \"src/**/*.test.ts\" && vitest run",
+    "test:ui": "vitest",
     "studio": "tsx src/server/cli.ts",
     "studio:new": "tsx src/server/cli.ts new",
     "studio:play": "tsx src/server/cli.ts play",
@@ -33,13 +34,18 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.2.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^25.6.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4.2.2",
     "tsx": "^4.21.0",
     "typescript": "^6.0.3",
-    "vite": "^8.0.10"
+    "vite": "^8.0.10",
+    "vitest": "^5.1.2"
   }
 }

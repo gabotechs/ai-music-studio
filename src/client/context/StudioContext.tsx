@@ -15,7 +15,7 @@ export interface StudioContextValue extends StudioEngineState {
   evaluateCurrent: () => Promise<void>;
 }
 
-const StudioContext = createContext<StudioContextValue | null>(null);
+export const StudioContext = createContext<StudioContextValue | null>(null);
 
 /** Provides studio engine state and actions to all descendant components. */
 export function StudioProvider({ children }: { children: ReactNode }) {

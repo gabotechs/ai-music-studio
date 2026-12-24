@@ -50,23 +50,12 @@ import {
   setActiveSampleVersion,
   updateSampleMetadata as updateStoredSampleMetadata,
 } from './sampleStore.ts';
-import { getProjectsDir, getStudioHomeDir } from './paths.ts';
+import { getStudioHomeDir } from './paths.ts';
 import { createProject, listProjects, ProjectError } from './projects.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..', '..');
 const samplesDir = path.join(rootDir, 'samples');
-const studioHomeDir = getStudioHomeDir();
-const projectsDir = getProjectsDir();
-
-/** Returns true if `target` is inside the studio data directory or the repo workspace. */
-function isAllowedWorkspacePath(target: string): boolean {
-  return (
-    target.startsWith(studioHomeDir + path.sep) ||
-    target.startsWith(projectsDir + path.sep) ||
-    target.startsWith(rootDir + path.sep)
-  );
-}
 
 const AUDIO_EXTS = new Set(['.wav', '.mp3', '.ogg', '.flac', '.m4a', '.webm']);
 const AUDIO_MIME: Record<string, string> = {
@@ -77,20 +66,6 @@ const AUDIO_MIME: Record<string, string> = {
   '.m4a': 'audio/mp4',
   '.webm': 'audio/webm',
 };
-
-/**
- * If `activeFile` lives inside `projects/<name>/...`, returns the project's
- * name and its local `samples/` directory path.
- */
-function resolveActiveProjectSamples(activeFile: string | null): { projectName: string; dir: string } | null {
-  if (!activeFile) return null;
-  const resolved = path.resolve(rootDir, activeFile);
-  if (!resolved.startsWith(projectsDir + path.sep)) return null;
-  const rel = path.relative(projectsDir, resolved);
-  const projectName = rel.split(path.sep)[0];
-  if (!projectName || projectName.startsWith('.')) return null;
-  return { projectName, dir: path.join(projectsDir, projectName, 'samples') };
-}
 
 /** Scans a single samples directory (flat files + versioned `.yaml` + 1-level kit folders) into `map`. */
 async function scanSampleDir(dir: string, urlPrefix: string, map: SampleMap): Promise<void> {
@@ -263,10 +238,13 @@ async function listSampleInfos(dir: string, urlPrefix: string, scope: SampleScop
  * project-local `projects/<name>/samples/` (which overrides shared sounds
  * with the same name).
  */
-async function buildSampleMap(baseUrl: string, activeFile: string | null): Promise<SampleMap> {
+async function buildSampleMap(
+  baseUrl: string,
+  activeFile: string | null,
+  project: { projectName: string; dir: string } | null,
+): Promise<SampleMap> {
   const map: SampleMap = { _base: `${baseUrl}/samples/` };
   await scanSampleDir(samplesDir, '', map);
-  const project = resolveActiveProjectSamples(activeFile);
   if (project) {
     await scanSampleDir(project.dir, `__project/${project.projectName}/`, map);
   }
@@ -276,6 +254,8 @@ async function buildSampleMap(baseUrl: string, activeFile: string | null): Promi
 export interface StudioServerOptions {
   host?: string;
   port?: number;
+  /** Override the studio data directory (useful for isolated tests). */
+  studioHomeDir?: string;
   /** Called when the active browser client disconnects and does not reconnect within a short reload grace period. */
   onClientDisconnect?: () => void;
 }
@@ -284,7 +264,38 @@ export interface StudioServerOptions {
  * Creates the loopback-only Hono studio server with SSE command streaming,
  * workspace `.strudel` file read/save endpoints, and dynamic local sample serving.
  */
-export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDisconnect }: StudioServerOptions = {}) {
+export function createStudioServer({
+  host = '127.0.0.1',
+  port = 4322,
+  studioHomeDir,
+  onClientDisconnect,
+}: StudioServerOptions = {}) {
+  const resolvedStudioHomeDir = studioHomeDir ? path.resolve(studioHomeDir) : getStudioHomeDir();
+  const projectsDir = path.join(resolvedStudioHomeDir, 'projects');
+
+  /** Returns true if `target` is inside the studio data directory or the repo workspace. */
+  function isAllowedWorkspacePath(target: string): boolean {
+    return (
+      target.startsWith(resolvedStudioHomeDir + path.sep) ||
+      target.startsWith(projectsDir + path.sep) ||
+      target.startsWith(rootDir + path.sep)
+    );
+  }
+
+  /**
+   * If `activeFile` lives inside `projects/<name>/...`, returns the project's
+   * name and its local `samples/` directory path.
+   */
+  function resolveActiveProjectSamples(activeFile: string | null): { projectName: string; dir: string } | null {
+    if (!activeFile) return null;
+    const resolved = path.resolve(rootDir, activeFile);
+    if (!resolved.startsWith(projectsDir + path.sep)) return null;
+    const rel = path.relative(projectsDir, resolved);
+    const projectName = rel.split(path.sep)[0];
+    if (!projectName || projectName.startsWith('.')) return null;
+    return { projectName, dir: path.join(projectsDir, projectName, 'samples') };
+  }
+
   const app = new Hono();
   let client: SSEStreamingApi | null = null;
   const pending = new Map<string, { resolve: (ack: EngineAck) => void; timer: NodeJS.Timeout }>();
@@ -391,7 +402,11 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
   }
 
   app.get('/samples/strudel.json', async (c) => {
-    const map = await buildSampleMap(`http://${host}:${port}`, state.activeFile);
+    const map = await buildSampleMap(
+      `http://${host}:${port}`,
+      state.activeFile,
+      resolveActiveProjectSamples(state.activeFile),
+    );
     c.header('Access-Control-Allow-Origin', '*');
     c.header('Cache-Control', 'no-store');
     return c.json(map);
@@ -843,6 +858,7 @@ export function createStudioServer({ host = '127.0.0.1', port = 4322, onClientDi
 
   let server: ReturnType<typeof serve> | null = null;
   return {
+    app,
     start: () =>
       new Promise<{ host: string; port: number }>((resolve) => {
         server = serve({ fetch: app.fetch, hostname: host, port }, () => resolve({ host, port }));
