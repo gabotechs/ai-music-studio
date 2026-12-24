@@ -36,7 +36,7 @@
     "dev": "tsx scripts/dev.ts",
     "dev:server": "tsx watch src/server/dev.ts",
     "dev:ui": "vite",
-    "test": "node --test \"src/**/*.test.ts\" && vitest run",
+    "test": "node --test \"src/server/**/*.test.ts\" \"src/shared/**/*.test.ts\" && vitest run",
     "test:ui": "vitest",
     "lint": "biome lint .",
     "format": "biome format --write .",

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { encodeWavBuffer, sanitizeSampleName } from './wav.ts';
 
 test('encodeWavBuffer writes valid RIFF/WAVE 16-bit mono header and PCM samples', () => {
