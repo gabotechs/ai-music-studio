@@ -7,7 +7,7 @@ import {
   extractTimelineEvents,
   formatTimelineSeconds,
   groupTimelineLanes,
-} from './timeline';
+} from './timeline.ts';
 
 function makeHap(
   begin: number,
