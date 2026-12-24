@@ -22,3 +22,13 @@ Write, live-edit, sample, record, render, and analyze music side by side with AI
 **AI Music Studio** bridges AI coding agents and live browser-based music production. Instead of copy-pasting code into a web REPL or fighting audio permissions, your AI agent writes `.strudel` arrangements, chops or records local `.wav` samples, renders tracks offline, and analyzes the audio, while a dedicated local studio UI plays everything in real time with live waveforms, timeline visualization, and instant hot-reloading.
 
 At the core of the studio is a built-in set of **agent skills** (`.agents/skills/`) that empower AI coding agents to write and edit `.strudel` code and live-update the playing music loop on the fly, turning music production into a seamless, real-time collaboration between you and your agent.
+
+## Getting Started
+
+Install the agent skills into your AI coding assistant:
+
+```sh
+npx skills add gabotechs/ai-music-studio
+```
+
+Then just ask your agent to install and launch AI Music Studio. It will handle the rest.
