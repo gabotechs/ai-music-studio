@@ -30,3 +30,19 @@ export function parseBarRange(spec: string): BarRange {
   }
   return { startBar, endBar };
 }
+
+/**
+ * Parses comma-separated 1-indexed inclusive bar ranges (e.g. `"1-4,9-12,17"`).
+ */
+export function parseBarRanges(spec: string): BarRange[] {
+  const parts = spec
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) {
+    throw new Error(
+      `Invalid --bars "${spec}". Expected a bar number or range like "9-12" or "1-4,9-12".`,
+    );
+  }
+  return parts.map((part) => parseBarRange(part));
+}

@@ -15,6 +15,26 @@ export interface BarRange {
   endBar: number;
 }
 
+/** Five-band spectral energy breakdown (percentages summing to ~100%). */
+export interface AudioSpectrumBands {
+  sub: number;
+  low: number;
+  mid: number;
+  high: number;
+  air: number;
+}
+
+/** Deterministic PCM loudness and spectral metrics computed on a rendered WAV. */
+export interface RenderAudioMetrics {
+  peakDb: number;
+  rmsDb: number;
+  crestDb: number;
+  clipping: boolean;
+  silent: boolean;
+  centroidHz: number;
+  bands: AudioSpectrumBands;
+}
+
 /** Name of a Server-Sent Event pushed from the server to the browser on `GET /events`. */
 export type StudioEventName =
   'connected' | 'play' | 'stop' | 'samples-changed' | 'git-changed';
@@ -65,6 +85,7 @@ export interface RenderMeta {
   solo?: string[];
   mute?: string[];
   activeLanes: string[];
+  metrics?: RenderAudioMetrics;
 }
 
 /**

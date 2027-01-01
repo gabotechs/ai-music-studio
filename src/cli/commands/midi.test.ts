@@ -6,7 +6,6 @@ import {
   formatMidiInspection,
   inspectMidiBuffer,
   midiNumberToStrudel,
-  parseBarRanges,
   parseMeter,
   parseTrackSpecs,
 } from './midi.ts';
@@ -74,7 +73,7 @@ function buildTestMidi(opts: {
   return midi.toArray();
 }
 
-test('CLI argument parsers validate meters, track voice specs, and comma bar ranges', () => {
+test('CLI argument parsers validate meters and track voice specs', () => {
   assert.deepEqual(parseMeter('6/8'), { numerator: 6, denominator: 8 });
   assert.throws(() => parseMeter('4/5'));
 
@@ -84,13 +83,6 @@ test('CLI argument parsers validate meters, track voice specs, and comma bar ran
     { index: 1, voice: 'bass' },
   ]);
   assert.throws(() => parseTrackSpecs('0:alto'));
-
-  assert.deepEqual(parseBarRanges('1-4, 10, 21..22'), [
-    { startBar: 1, endBar: 4 },
-    { startBar: 10, endBar: 10 },
-    { startBar: 21, endBar: 22 },
-  ]);
-  assert.throws(() => parseBarRanges('bad'));
 
   assert.equal(
     computeStrudelCpm(200, { numerator: 6, denominator: 8 }).expression,
