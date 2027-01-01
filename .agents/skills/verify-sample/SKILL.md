@@ -18,11 +18,11 @@ Keep loops short — prep 1–3 samples at a time and check in with the human ri
 
 ### 1. Deterministic Mechanical Check Only
 
-Run the factual CLI helpers on your temporary processed `.wav` to catch broken exports and calibrate pitch:
+Run the factual CLI helpers on your temporary processed `.wav` files (both `wav info` and `wav peaks` accept multiple file paths in one invocation) to catch broken exports and calibrate pitch:
 
 ```sh
-ai-music-studio wav info /tmp/candidate.wav
-ai-music-studio wav peaks /tmp/candidate.wav   # for pitched/melodic instruments
+ai-music-studio wav info /tmp/candidate.wav [/tmp/candidate2.wav ...]
+ai-music-studio wav peaks /tmp/candidate.wav [/tmp/candidate2.wav ...]   # for pitched/melodic instruments
 ```
 
 Only check hard technical facts:
@@ -31,7 +31,7 @@ Only check hard technical facts:
 - **Not clipping & sensible headroom**: normalize with `ai-music-studio wav normalize /tmp/candidate.wav --peak -1.5 -o /tmp/candidate-norm.wav` if peak is too hot (`>= -0.3 dBFS`) or too quiet (`< -18 dBFS`).
 - **Pitch-calibrated to `C2` (`65.41 Hz`)** for melodic/bass instruments: use the `-> C2 ratio` from `wav peaks` to pitch-shift the `.wav` itself to `C2` (see **`sample-instrument`**) rather than using `.transpose(...)` in `.strudel`.
 
-Do **not** write Python DSP scripts or call `musicgpt ask` to judge timbre, realism, or musical quality.
+**Never write or run custom Python scripts** (no `.py` files or `python3 -c` one-liners for synthesis, DSP, parsing, or analysis) and do **not** call `musicgpt ask` to judge timbre, realism, or musical quality. Use only the project's built-in CLI tools and documented audio utilities (`ffmpeg`, `ffprobe`, `yt-dlp`, `musicgpt`).
 
 ### 2. Save to the Working Tree & Prompt the Human to Listen
 
