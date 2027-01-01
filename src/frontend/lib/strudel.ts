@@ -15,9 +15,9 @@ import {
   samples,
   webaudioOutput,
 } from '@strudel/web';
+import { laneNameForValue } from '../../shared/lane';
 import type { SampleMap } from '../../shared/protocol';
 import { isActiveLaneAudible } from './mixerStore';
-import { laneNameForValue } from './timeline';
 import { scheduleTimelineAnalysis } from './timelineStore';
 
 export interface PlaybackSnapshot {

@@ -109,6 +109,7 @@ declare module '@strudel/web' {
   export function initAudio(): Promise<void>;
   export function getAudioContext(): AudioContext | null;
   export function setAudioContext(ctx: AudioContext): void;
+  export function setSuperdoughAudioController(controller: unknown): unknown;
   export function superdough(
     value: Record<string, unknown>,
     onsetSec: number,
