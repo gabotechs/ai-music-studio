@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { BASE_URL } from '../config.ts';
+import { BASE_URL } from '../@common/config.ts';
 
 export function registerStopCommand(program: Command): void {
   program

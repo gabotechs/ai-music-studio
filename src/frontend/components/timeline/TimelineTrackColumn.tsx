@@ -3,10 +3,10 @@
  * clickable sample-editor navigation, and per-lane Mute/Solo/Reset controls.
  */
 import { Headphones, Volume2, VolumeX } from 'lucide-react';
-import type { SampleInfo } from '../../../shared/protocol';
-import { type FileMixerState, isLaneAudible } from '../../lib/mixerStore';
-import type { TimelineLane } from '../../lib/timeline';
+import type { SampleInfo } from '../../../@common/protocol';
+import type { TimelineLane } from '../../studio-engine/timeline';
 import { GUTTER_WIDTH, RULER_HEIGHT } from './constants';
+import { type FileMixerState, isLaneAudible } from './mixerStore';
 
 export interface TimelineTrackColumnProps {
   lanes: readonly TimelineLane[];

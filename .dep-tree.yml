@@ -1,0 +1,202 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/gabotechs/dep-tree/main/docs/schema.v1.json
+
+files:
+  - "src/**"
+  - "!src/**/*.test.ts"
+  - "!src/**/*.test.tsx"
+  - "!src/**/*.d.ts"
+  - "!src/frontend/test/**"
+
+unwrapExports: false
+
+check:
+  entrypoints:
+    - src/cli/index.ts
+    - src/backend/dev.ts
+    - src/frontend/main.tsx
+    - src/offline-renderer/main.ts
+
+  allowCircularDependencies: false
+
+  components:
+    common:
+      common: true
+      description: Runtime-agnostic protocol contracts, WAV encoding, render option parsers, and lane utilities shared across Node and browser
+      in: src/@common/**
+      mayDependOn: []
+
+    # === Backend ===
+
+    backend-dev:
+      description: Standalone backend dev server entrypoint
+      in: src/backend/dev.ts
+      mayDependOn:
+        - backend
+
+    backend:
+      description: Loopback Hono HTTP/SSE server facade (sole backend entrypoint for CLI)
+      in: src/backend/server.ts
+      mayDependOn:
+        - route-files
+        - route-git
+        - route-playback
+        - route-projects
+        - route-render
+        - route-samples
+      components:
+        route-files:
+          description: Workspace track file routes (/file, /save)
+          in: src/backend/routes/files.ts
+          mayDependOn: []
+        route-git:
+          description: Project-level Git version history routes (/git/*)
+          in: src/backend/routes/git.ts
+          mayDependOn: []
+        route-playback:
+          description: Engine SSE, ack, status, and transport routes (/events, /ack, /status, /play, /stop)
+          in: src/backend/routes/playback.ts
+          mayDependOn: []
+        route-projects:
+          description: Project tree and CRUD routes (/project, /projects/*)
+          in: src/backend/routes/projects.ts
+          mayDependOn: []
+        route-render:
+          description: Headless offline WAV rendering routes (/render/*)
+          in: src/backend/routes/render.ts
+          mayDependOn: []
+        route-samples:
+          description: Local sample serving, recording, metadata, and deletion routes (/samples/*)
+          in: src/backend/routes/samples.ts
+          mayDependOn: []
+        common:
+          common: true
+          description: Low-level backend utilities shared across server and routes
+          in: src/backend/@common/**
+          mayDependOn: []
+
+    # === CLI ===
+
+    cli:
+      description: Commander CLI entrypoint and command registration
+      in: src/cli/index.ts
+      mayDependOn:
+        - cmd-new
+        - cmd-play
+        - cmd-render
+        - cmd-sample
+        - cmd-status
+        - cmd-stop
+      components:
+        cmd-new:
+          description: Project scaffolding command
+          in: src/cli/commands/new.ts
+          mayDependOn:
+            - backend
+        cmd-play:
+          description: Studio 1:1 server + browser launch command
+          in: src/cli/commands/play.ts
+          mayDependOn:
+            - backend
+        cmd-render:
+          description: Offline headless WAV rendering command
+          in: src/cli/commands/render.ts
+          mayDependOn:
+            - backend
+        cmd-sample:
+          description: Local sample save and delete commands
+          in: src/cli/commands/sample.ts
+          mayDependOn:
+            - backend
+        cmd-status:
+          description: Live studio status query command
+          in: src/cli/commands/status.ts
+          mayDependOn:
+            - backend
+        cmd-stop:
+          description: Live playback stop command
+          in: src/cli/commands/stop.ts
+          mayDependOn:
+            - backend
+        common:
+          common: true
+          description: Shared CLI configuration, track path resolution, and --bars parsing
+          in: src/cli/@common/**
+          mayDependOn:
+            - backend
+
+    # === Offline Renderer ===
+
+    offline-renderer:
+      description: Standalone headless OfflineAudioContext WAV renderer entrypoint served at /offline-renderer/
+      in: src/offline-renderer/**
+      mayDependOn: []
+
+    # === Frontend ===
+
+    frontend:
+      description: Browser-only React + Vite studio UI shell and bootstrap
+      in:
+        - src/frontend/main.tsx
+        - src/frontend/App.tsx
+      mayDependOn:
+        - react-components
+        - studio-engine
+      components:
+        studio-engine:
+          description: Strudel playback runtime, Web Audio lifecycle, and StudioContext
+          in: src/frontend/studio-engine/**
+          mayDependOn: []
+        react-components:
+          description: Public UI panel exports for the studio frontend shell
+          in: src/frontend/components/index.ts
+          mayDependOn:
+            - track-editor
+            - timeline
+            - sample-editor
+            - git-panel
+            - sidebar
+            - header
+          components:
+            track-editor:
+              description: Strudel Monaco code editor, type declarations, diagnostics, and Git gutter
+              in: src/frontend/components/track-editor/**
+              mayDependOn: []
+            timeline:
+              description: Collapsible song timeline panel, canvas plot, overview bar, and lane mixer
+              in: src/frontend/components/timeline/**
+              mayDependOn:
+                - studio-engine
+            sample-editor:
+              description: Sample editor panel, waveform viewer, metadata form, version timeline, and audition strip
+              in: src/frontend/components/sample-editor/**
+              mayDependOn:
+                - studio-engine
+            git-panel:
+              description: Project Git status, commit, diff, and history drawer
+              in: src/frontend/components/ProjectGitPanel.tsx
+              mayDependOn:
+                - studio-engine
+            sidebar:
+              description: Project switcher, track list, and sample library sidebar
+              in: src/frontend/components/sidebar/**
+              mayDependOn:
+                - studio-engine
+            header:
+              description: Top studio transport bar, audio status, and mic recorder controls
+              in: src/frontend/components/header/**
+              mayDependOn:
+                - studio-engine
+            common:
+              common: true
+              description: Shared HTTP helpers and Jotai UI state atoms scoped strictly to React UI panels
+              in: src/frontend/components/@common/**
+              mayDependOn: []
+        common:
+          common: true
+          description: Shared frontend HTTP helpers, Jotai UI state atoms, and structural types used across shell, engine, and UI panels
+          in: src/frontend/@common/**
+          mayDependOn: []
+
+js:
+  workspaces: true
+  tsConfigPaths: true

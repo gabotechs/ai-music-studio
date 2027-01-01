@@ -41,31 +41,26 @@ npm run studio:status
 ```
 src/
 ├── backend/
-│   ├── server.ts     # Hono loopback server, SSE /events, sample & file endpoints
+│   ├── server.ts     # Hono loopback server facade (SSE, watchers, static UI)
 │   ├── dev.ts        # Dev server entry point
-│   ├── chrome.ts     # Chrome/Chromium binary locator
-│   ├── paths.ts      # OS-aware studio home/projects/samples path resolution
-│   ├── projects.ts   # Project scaffolding (with git init) and listing
-│   ├── projectGit.ts # Per-project Git integration (simple-git) for tracks and project samples
-│   ├── gitRoutes.ts  # Hono /git/* sub-router mounted by server.ts
-│   └── sampleStore.ts# Local sample file (<id>.wav) and metadata (<id>.yaml) helpers
+│   ├── routes/       # Scoped Hono sub-routers (files, git, playback, projects, render, samples)
+│   └── @common/      # Low-level backend utilities (audio MIME/extensions, paths/guards, Git primitives)
 ├── cli/
 │   └── index.ts      # Commander CLI + Chrome launcher
 ├── frontend/
 │   ├── index.html    # Studio UI HTML entry
-│   ├── components/   # React UI (TrackEditor, SampleEditor, WaveformViewer, etc.)
-│   ├── context/      # StudioContext
-│   ├── hooks/        # useStudioEngine, useAudioRecorder, useSaveShortcut
-│   ├── lib/          # strudel.ts, api.ts, diagnostics.ts, timeline.ts
-│   └── state/        # Jotai atoms (editorAtoms.ts)
+│   ├── @common/      # Frontend-wide shared HTTP helpers, Jotai UI state atoms, and types
+│   ├── components/   # Feature UI panels (index.ts, track-editor/, timeline/, sample-editor/, sidebar/, header/, @common/, ProjectGitPanel)
+│   └── studio-engine/# Strudel playback runtime (strudel.ts, timeline.ts, timelineStore.ts), StudioContext, and useStudioEngine
 ├── offline-renderer/
 │   ├── index.html    # Standalone headless renderer HTML entry
 │   ├── main.ts       # Fetches render job, renders offline, uploads WAV/error
 │   ├── api.ts        # Render job HTTP helpers
 │   └── render.ts     # OfflineAudioContext + superdough WAV renderer
-└── shared/
+└── @common/
     ├── protocol.ts       # Shared HTTP/SSE TypeScript interfaces
-    ├── sampleMetadata.ts # YAML sidecar parser/serializer ({ name, description })
+    ├── lane.ts           # Canonical Strudel hap lane naming (frontend + offline-renderer)
+    ├── renderOptions.ts  # Shared render flag/header parsers (CLI + backend)
     ├── wav.ts            # Pure PCM-to-WAV encoder & mono downmixer
     └── types/            # Shared ambient module declarations (strudel-web.d.ts)
 scripts/
@@ -105,9 +100,9 @@ Read the relevant skill before performing music production, sampling, or Strudel
 
 ## Conventions
 
-- **Module system & TypeScript:** Pure ESM (`"type": "module"`), `strict: true`, `moduleResolution: "bundler"`. Keep shared request/response and SSE types in `src/shared/protocol.ts`.
+- **Module system & TypeScript:** Pure ESM (`"type": "module"`), `strict: true`, `moduleResolution: "bundler"`. Keep shared request/response and SSE types in `src/@common/protocol.ts`.
 - **Server:** Loopback-only (`127.0.0.1`, port `STRUDEL_PORT` or `4322`). Keep filesystem access restricted to allowed workspace/studio directories. The server automatically watches the active `.strudel` file (`watchActiveFile`) and pushes saved edits to the browser over SSE (~150ms)—do **not** run `play` or `curl POST /play` to reload an already-active track.
-- **Frontend:** React 19, Tailwind CSS v4, Jotai for editor state, Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`) for `.strudel` editing. Do not bypass `src/frontend/lib/api.ts` for server calls.
+- **Frontend:** React 19, Tailwind CSS v4, Jotai for editor state, Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`) for `.strudel` editing. Keep single-component HTTP calls colocated with their caller and shared endpoints in `src/frontend/@common/api.ts` or `src/frontend/components/@common/api.ts`.
 - **Prefer open-source tooling:** Always prefer established, well-maintained open-source libraries and built-in platform capabilities over hand-rolling custom implementations (e.g., tokenizers, parsers, themes, or language services). Only write custom code when no suitable open-source solution exists or when thin glue is needed to integrate one.
 - **Testing:** Use `node:test` and `node:assert/strict` (run with `tsx --test`). Always run `npm test` and `npx tsc --noEmit` after making code changes.
 - **CLI:**: Contributions to the CLI should not be exposed through the main

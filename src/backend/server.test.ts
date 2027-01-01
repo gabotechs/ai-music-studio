@@ -211,4 +211,85 @@ describe('createStudioServer routing', () => {
       await fs.rm(tmpHome, { recursive: true, force: true });
     }
   });
+
+  it('supports saving and deleting samples for an explicit project without an active file', async () => {
+    const tmpHome = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'ai-music-studio-server-test-'),
+    );
+    const server = createStudioServer({ studioHomeDir: tmpHome });
+    try {
+      const createRes = await server.app.request('/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'cli-sample-song' }),
+      });
+      assert.equal(createRes.status, 201);
+
+      const formData = new FormData();
+      formData.set(
+        'audio',
+        new File([new Uint8Array([82, 73, 70, 70])], 'kick.wav', {
+          type: 'audio/wav',
+        }),
+      );
+      formData.set('name', 'kick');
+      formData.set('description', 'Punchy kick');
+      formData.set('scope', 'project');
+      formData.set('project', 'cli-sample-song');
+
+      const saveRes = await server.app.request('/samples/record', {
+        method: 'POST',
+        body: formData,
+      });
+      assert.equal(saveRes.status, 200);
+      const saved = (await saveRes.json()) as {
+        ok: true;
+        name: string;
+        file: string;
+        metadataFile: string;
+        scope: string;
+      };
+      assert.equal(saved.name, 'kick');
+      assert.equal(saved.scope, 'project');
+      assert.equal(
+        saved.file,
+        path.join(
+          tmpHome,
+          'projects',
+          'cli-sample-song',
+          'samples',
+          'kick.wav',
+        ),
+      );
+      await fs.access(saved.file);
+      await fs.access(saved.metadataFile);
+
+      const badProjectRes = await server.app.request('/samples/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: 'kick',
+          scope: 'project',
+          project: '../escape',
+        }),
+      });
+      assert.equal(badProjectRes.status, 400);
+
+      const deleteRes = await server.app.request('/samples/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: 'kick',
+          scope: 'project',
+          project: 'cli-sample-song',
+        }),
+      });
+      assert.equal(deleteRes.status, 200);
+      await assert.rejects(() => fs.access(saved.file));
+      await assert.rejects(() => fs.access(saved.metadataFile));
+    } finally {
+      await server.close();
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
 });

@@ -8,6 +8,6 @@
     "allowImportingTsExtensions": false,
     "types": ["node"]
   },
-  "include": ["src/backend/**/*.ts", "src/cli/**/*.ts", "src/shared/**/*.ts"],
+  "include": ["src/backend/**/*.ts", "src/cli/**/*.ts", "src/@common/**/*.ts"],
   "exclude": ["src/**/*.test.ts"]
 }

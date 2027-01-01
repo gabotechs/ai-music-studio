@@ -11,28 +11,12 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Launcher } from 'chrome-launcher';
 
 const SERVER_PORT = Number(process.env.STRUDEL_PORT || 4322);
 const UI_PORT = 5173;
 const UI_URL = `http://127.0.0.1:${UI_PORT}`;
 const SERVER_URL = `http://127.0.0.1:${SERVER_PORT}`;
-
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/Chromium',
-  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-].filter((p): p is string => Boolean(p));
-
-async function findChrome(): Promise<string | null> {
-  for (const candidate of CHROME_CANDIDATES) {
-    try {
-      await fs.access(candidate);
-      return candidate;
-    } catch {}
-  }
-  return null;
-}
 
 async function resolveTrackPath(input: string): Promise<string> {
   const absPath = path.resolve(input);
@@ -130,7 +114,7 @@ if (targetArg) {
   const absPath = await resolveTrackPath(targetArg);
   await Promise.all([waitForUrl(`${SERVER_URL}/status`), waitForUrl(UI_URL)]);
   const url = `${UI_URL}/?file=${encodeURIComponent(absPath)}`;
-  const chromePath = await findChrome();
+  const chromePath = Launcher.getFirstInstallation();
   if (chromePath) {
     const profileDir = path.join(
       os.tmpdir(),

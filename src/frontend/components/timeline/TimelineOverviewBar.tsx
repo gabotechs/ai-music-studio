@@ -5,8 +5,8 @@
  * without moving the playback position.
  */
 import { type RefObject, useEffect, useRef } from 'react';
-import { formatVisibleBarRange } from '../../lib/timelineRenderer';
 import { GUTTER_WIDTH } from './constants';
+import { formatVisibleBarRange } from './timelineRenderer';
 
 export interface TimelineOverviewBarProps {
   loopCycles: number;

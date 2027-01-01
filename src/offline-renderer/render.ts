@@ -13,7 +13,7 @@ import {
   setSuperdoughAudioController,
   superdough,
 } from '@strudel/web';
-import { laneNameForValue } from '../shared/lane';
+import { laneNameForValue } from '../@common/lane';
 import {
   type BarRange,
   DEFAULT_RENDER_DURATION_SEC,
@@ -23,8 +23,8 @@ import {
   type RenderJob,
   type RenderMeta,
   type SampleMap,
-} from '../shared/protocol';
-import { audioBufferToMono, encodeWavBuffer } from '../shared/wav';
+} from '../@common/protocol';
+import { audioBufferToMono, encodeWavBuffer } from '../@common/wav';
 
 /**
  * Small offline render lead-in trimmed from the final WAV so events on beat 1

@@ -8,11 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   commitProjectChanges,
   getProjectGitLog,
-} from '../../backend/projectGit';
+} from '../../backend/routes/git';
 import {
   StudioContext,
   type StudioContextValue,
-} from '../context/StudioContext';
+} from '../studio-engine/StudioContext';
 import {
   setupTestStudioServer,
   type TestStudioServer,
@@ -34,13 +34,10 @@ function ProjectGitPanelHarness({
 }) {
   const [store] = useState(() => createStore());
   const [dirty, setDirty] = useState(initialDirty);
-  const [gitRevision, setGitRevision] = useState(0);
 
   const ctx = {
     activeFile,
     dirty,
-    gitRevision,
-    samplesRevision: 0,
     editorRef: {
       current: {
         getValue: () => editorCode,
@@ -52,7 +49,6 @@ function ProjectGitPanelHarness({
     },
     handleRefreshSamples: vi.fn().mockResolvedValue([]),
     markTrackSaved: () => setDirty(false),
-    notifyGitChanged: () => setGitRevision((n) => n + 1),
   } as unknown as StudioContextValue;
 
   return (
