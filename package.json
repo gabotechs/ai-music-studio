@@ -62,7 +62,6 @@
     "lucide-react": "^1.12.0",
     "monaco-editor": "^0.58.0",
     "monaco-vim": "^0.4.4",
-    "pitchy": "^4.1.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "shiki": "^4.8.2",

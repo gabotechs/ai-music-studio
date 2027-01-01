@@ -42,13 +42,13 @@ Search sample `.yaml` sidecars to see what is available in the project (or share
 grep -rn "" projects/<song-slug>/samples/*.yaml samples/*.yaml 2>/dev/null
 ```
 
-Run the **verify-sample** skill (`python3 skills/verify-sample/verify.py projects/<song-slug>/samples/<id>.wav`) to check duration, volume, spectral character, and pitch before making any edits.
+Run the **verify-sample** skill (`ai-music-studio wav info projects/<song-slug>/samples/<id>.wav` and `ai-music-studio wav peaks ...`) to check duration, volume, spectral character, and pitch before making any edits.
 
 ## 4. Clean Up, Version & Re-Verify (Optional)
 
 Before running any `ffmpeg` edit, ensure `.versions/<id>/v1.wav` exists (see **verify-sample**). After trimming or normalizing:
 
-1. Run `python3 skills/verify-sample/verify.py projects/<song-slug>/samples/<id>.wav`.
+1. Run `ai-music-studio wav info projects/<song-slug>/samples/<id>.wav`.
 2. If it reports `FAIL` (e.g., over-cropped or silent), restore `.versions/<id>/v1.wav` and retry with a gentler threshold (e.g. `-55dB` or manual `-ss`/`-t` trim).
 3. Once it passes, save the edited audio as `.versions/<id>/v2.wav` and update `version` / `versions` in `projects/<song-slug>/samples/<id>.yaml`.
 

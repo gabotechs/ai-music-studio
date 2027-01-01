@@ -62,9 +62,9 @@ Save any downloaded `.mid`, `.xml`, `.abc`, or reference text into `projects/<so
   ai-music-studio midi projects/<song-slug>/reference/<song>.mid --track 0:melody,0:harmony,1:bass --bars 7-22
   ai-music-studio midi projects/<song-slug>/reference/<song>.mid --track 0,1 --bars 1-10,38-45
 
-  # 3. Emit paste-ready Strudel JS (setcpm + note(cat(...))) or transpose directly
+  # 3. Emit paste-ready Strudel JS (setcpm + note(cat(...))); use -o <file> on long songs to avoid stdout truncation
   ai-music-studio midi projects/<song-slug>/reference/<song>.mid --track 0:melody,1:bass --bars 7-22 --strudel
-  ai-music-studio midi projects/<song-slug>/reference/<song>.mid --track 20 --bars 10-13 --transpose 3 --strudel
+  ai-music-studio midi projects/<song-slug>/reference/<song>.mid --track 20 --bars 10-13 --transpose 3 --strudel -o /tmp/part.js
   ```
 
   - Durations and CC64 sustain pedal holds are converted into Strudel `@n` weights automatically (pass `--no-pedal` for raw key-down lengths, or `--json` for exact per-note durations, sustains, and velocities).

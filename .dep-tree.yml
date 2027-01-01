@@ -124,7 +124,7 @@ check:
           mayDependOn:
             - backend
         cmd-wav:
-          description: General-purpose WAV inspection and preparation commands
+          description: Deterministic WAV helpers (info, peaks, normalize)
           in: src/cli/commands/wav.ts
           mayDependOn: []
         common:

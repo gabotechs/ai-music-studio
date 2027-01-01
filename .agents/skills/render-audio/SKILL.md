@@ -90,7 +90,7 @@ Output JSON:
 
 Once rendered to `.wav`, you can:
 
-- **Verify volume, clipping, spectrum, and pitch** using the `verify-sample` skill (`verify.py`) or `audio-analysis` (`analyze.py`).
+- **Verify volume, clipping, spectrum, and pitch** using `ai-music-studio wav info` / `wav peaks` or `audio-analysis` (`analyze.py`).
 - **Get perceptual feedback or remix a stem** using the **`musicgpt`** skill — run `musicgpt ask /tmp/full-mix.wav "..."` for mix/instrument/mood critique, or feed a render into `musicgpt --audio` for audio-conditioned variations.
 - **Listen directly** if using an audio-capable model, or generate a spectrogram/pitch plot to inspect phrasing, timing, and frequency masking.
 - **Iterate**: use `activeLanes` from a `--bars` render to isolate suspect layers with `--solo` / `--mute`, verify offline before touching live playback, and confirm the issue is fixed.
