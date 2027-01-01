@@ -93,6 +93,7 @@ describe('TimelineVisualizer', () => {
   beforeEach(() => {
     scheduleTimelineAnalysis('', null);
     resetAllMixers();
+    seekPlayback(0);
   });
 
   it('displays the timeline for a saved track even when playback is stopped', async () => {
@@ -322,5 +323,115 @@ describe('TimelineVisualizer', () => {
     fireEvent.pointerUp(window, { clientX: 350, clientY: 60 });
     expect(revealRange).not.toHaveBeenCalled();
     expect(getPlaybackSnapshot().now).toBeGreaterThan(0);
+  });
+
+  it('navigates back to the previous 16-bar chunk on a 56-bar song without zooming out or moving the playhead', async () => {
+    const user = userEvent.setup();
+    const code = 'stack(note("c3").s("lead"), note("e3").s("lead"))';
+    const bar1Loc = { start: code.indexOf('c3'), end: code.indexOf('c3') + 2 };
+    const bar17Loc = { start: code.indexOf('e3'), end: code.indexOf('e3') + 2 };
+    const revealRange = vi.fn();
+
+    // 56-bar repeating arrangement with distinct notes per bar so loopCycles = 56
+    const fiftySixBarPattern: TimelinePattern = {
+      queryArc(start: number, end: number) {
+        const haps = [];
+        for (let cycle = Math.floor(start); cycle < Math.ceil(end); cycle++) {
+          const bar = cycle % 56;
+          const isBar1 = bar === 0;
+          const isBar17 = bar === 16;
+          haps.push({
+            hasOnset: () => true,
+            duration: 1,
+            part: { begin: cycle, end: cycle + 1 },
+            whole: { begin: cycle, end: cycle + 1 },
+            value: {
+              s: 'lead',
+              note: isBar1 ? 'c3' : isBar17 ? 'e3' : `n${bar}`,
+            },
+            ...(isBar1
+              ? { context: { locations: [bar1Loc] } }
+              : isBar17
+                ? { context: { locations: [bar17Loc] } }
+                : {}),
+          });
+        }
+        return haps;
+      },
+    };
+
+    // Playhead has already advanced into the second 16-bar chunk (bar 21, cycle 20)
+    seekPlayback(20);
+    scheduleTimelineAnalysis(code, fiftySixBarPattern);
+
+    const { container } = renderTimeline({
+      status: 'stopped',
+      editorRef: {
+        current: {
+          getValue: () => code,
+          setValue: vi.fn(),
+          setError: vi.fn(),
+          revealRange,
+        },
+      },
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /all \(56\)/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Follow mode auto-displays bars 17-32 while playhead is at cycle 20
+    const rangeLabel = screen.getByLabelText(/visible bar range/i);
+    expect(rangeLabel).toHaveTextContent('17–32');
+    const followBtn = screen.getByRole('button', { name: /follow playhead/i });
+    expect(followBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Step back to the previous 16-bar chunk (bars 1-16) without moving playhead
+    await user.click(
+      screen.getByRole('button', { name: /previous timeline chunk/i }),
+    );
+    expect(rangeLabel).toHaveTextContent('1–16');
+    expect(followBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(getPlaybackSnapshot().now).toBe(20);
+
+    // Clicking the note at bar 1 hits bar 1's source location while playhead stays at 20
+    const canvas = container.querySelector('canvas');
+    if (!canvas) throw new Error('Expected timeline canvas');
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      right: 400,
+      bottom: 160,
+      width: 400,
+      height: 160,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.pointerDown(canvas, { clientX: 10, clientY: 80 });
+    fireEvent.pointerUp(window, { clientX: 10, clientY: 80 });
+    expect(revealRange).toHaveBeenCalledWith(bar1Loc.start, bar1Loc.end);
+    expect(getPlaybackSnapshot().now).toBe(20);
+
+    // Pan forward with horizontal wheel scroll without moving playhead
+    fireEvent.wheel(canvas, { deltaX: 200, deltaY: 0 });
+    expect(rangeLabel).toHaveTextContent('9–24');
+    expect(getPlaybackSnapshot().now).toBe(20);
+
+    // Navigate using overview slider keyboard controls without moving playhead
+    const overviewSlider = screen.getByRole('slider', {
+      name: /timeline viewport position/i,
+    });
+    fireEvent.keyDown(overviewSlider, { key: 'End' });
+    expect(rangeLabel).toHaveTextContent('41–56');
+    expect(getPlaybackSnapshot().now).toBe(20);
+
+    // Clicking Follow snaps back to the playhead's chunk (17-32) without moving playhead
+    await user.click(followBtn);
+    expect(rangeLabel).toHaveTextContent('17–32');
+    expect(followBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(getPlaybackSnapshot().now).toBe(20);
   });
 });

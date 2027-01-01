@@ -7,30 +7,143 @@ import { type FileMixerState, isLaneAudible } from './mixerStore';
 import type { TimelineEvent, TimelineLane } from './timeline';
 
 export interface VisibleTimelineRange {
+  /** Inclusive start cycle (0-indexed) of the visible timeline window. */
   viewStart: number;
+  /** Exclusive end cycle of the visible timeline window, clamped to `loopCycles`. */
   viewEnd: number;
+  /** Total span of the visible window in cycles (`max(1, viewEnd - viewStart)`). */
   viewSpan: number;
-  playheadRatio: number;
+  /** Playhead ratio within `[0, 1]` when inside the visible range, or `null` when off-screen. */
+  playheadRatio: number | null;
+  /** Direction of the off-screen playhead when `playheadRatio === null`. */
+  playheadDirection: 'left' | 'right' | null;
 }
 
-/** Computes the visible cycle page `[viewStart, viewEnd]` and playhead ratio (`0..1`). */
+/** Returns the effective number of visible cycles for `viewWindow` within `loopCycles`. */
+export function getEffectiveViewWindow(
+  loopCycles: number,
+  viewWindow: ViewWindowOption,
+): number {
+  const safeCycles = Math.max(1, loopCycles);
+  return viewWindow === 'all' || viewWindow >= safeCycles
+    ? safeCycles
+    : viewWindow;
+}
+
+/** Clamps a manual `viewStart` cycle offset to `[0, loopCycles - effectiveWindow]`. */
+export function clampTimelineViewStart(
+  viewStart: number,
+  loopCycles: number,
+  viewWindow: ViewWindowOption,
+): number {
+  const safeCycles = Math.max(1, loopCycles);
+  const effectiveWindow = getEffectiveViewWindow(safeCycles, viewWindow);
+  const maxStart = Math.max(0, safeCycles - effectiveWindow);
+  if (!Number.isFinite(viewStart)) return 0;
+  return Math.min(maxStart, Math.max(0, viewStart));
+}
+
+/**
+ * Steps the visible viewport backward (`-1`) or forward (`1`) by one window chunk
+ * while keeping the window clamped to `[0, loopCycles - effectiveWindow]`.
+ */
+export function stepTimelineViewStart(
+  currentViewStart: number,
+  direction: -1 | 1,
+  loopCycles: number,
+  viewWindow: ViewWindowOption,
+): number {
+  const safeCycles = Math.max(1, loopCycles);
+  const effectiveWindow = getEffectiveViewWindow(safeCycles, viewWindow);
+  const maxStart = Math.max(0, safeCycles - effectiveWindow);
+  const clamped = clampTimelineViewStart(
+    currentViewStart,
+    safeCycles,
+    viewWindow,
+  );
+  if (maxStart === 0) return 0;
+
+  // When stepping backward from a clamped trailing chunk (e.g. bars 41–56 of a
+  // 56-bar song in 16-bar mode), return cleanly to the preceding aligned chunk
+  // (bars 33–48) when that step is meaningful rather than a tiny 1–2 bar nudge.
+  if (
+    direction === -1 &&
+    Math.abs(clamped - maxStart) < 1e-6 &&
+    maxStart % effectiveWindow !== 0
+  ) {
+    const prevAligned =
+      Math.floor(maxStart / effectiveWindow) * effectiveWindow;
+    if (maxStart - prevAligned >= effectiveWindow / 4) {
+      return prevAligned;
+    }
+  }
+
+  return clampTimelineViewStart(
+    clamped + direction * effectiveWindow,
+    safeCycles,
+    viewWindow,
+  );
+}
+
+/** Formats a `[viewStart, viewEnd]` cycle range as a 1-indexed bar label (e.g. `1–16`). */
+export function formatVisibleBarRange(
+  viewStart: number,
+  viewEnd: number,
+  loopCycles: number,
+): string {
+  const safeCycles = Math.max(1, Math.round(loopCycles));
+  const startBar = Math.min(safeCycles, Math.max(1, Math.round(viewStart) + 1));
+  const endBar = Math.min(safeCycles, Math.max(startBar, Math.round(viewEnd)));
+  return startBar === endBar ? `${startBar}` : `${startBar}–${endBar}`;
+}
+
+/**
+ * Computes the visible cycle window `[viewStart, viewEnd]` and playhead ratio (`0..1`).
+ * When `manualViewStart` is `null`, the viewport auto-follows `loopPos` by chunk.
+ * When `manualViewStart` is a number, the viewport stays pinned there and `playheadRatio`
+ * is `null` whenever `loopPos` lies outside `[viewStart, viewEnd]`.
+ */
 export function computeVisibleTimelineRange(
   loopPos: number,
   loopCycles: number,
   viewWindow: ViewWindowOption,
+  manualViewStart: number | null = null,
 ): VisibleTimelineRange {
   const safeCycles = Math.max(1, loopCycles);
-  const effectiveWindow =
-    viewWindow === 'all' || viewWindow >= safeCycles ? safeCycles : viewWindow;
-  const pageIndex = Math.floor(loopPos / effectiveWindow);
-  const viewStart = pageIndex * effectiveWindow;
+  const effectiveWindow = getEffectiveViewWindow(safeCycles, viewWindow);
+  const maxStart = Math.max(0, safeCycles - effectiveWindow);
+
+  let viewStart: number;
+  if (manualViewStart !== null && Number.isFinite(manualViewStart)) {
+    viewStart = Math.min(maxStart, Math.max(0, manualViewStart));
+  } else {
+    const pageIndex = Math.floor(loopPos / effectiveWindow);
+    viewStart = Math.min(maxStart, Math.max(0, pageIndex * effectiveWindow));
+  }
+
   const viewEnd = Math.min(safeCycles, viewStart + effectiveWindow);
   const viewSpan = Math.max(1, viewEnd - viewStart);
-  const playheadRatio = Math.min(
-    1,
-    Math.max(0, (loopPos - viewStart) / viewSpan),
-  );
-  return { viewStart, viewEnd, viewSpan, playheadRatio };
+  const isPlayheadInView =
+    loopPos >= viewStart - 1e-6 &&
+    (loopPos < viewEnd - 1e-6 || (viewEnd >= safeCycles && loopPos <= viewEnd));
+
+  if (isPlayheadInView) {
+    return {
+      viewStart,
+      viewEnd,
+      viewSpan,
+      playheadRatio: Math.min(1, Math.max(0, (loopPos - viewStart) / viewSpan)),
+      playheadDirection: null,
+    };
+  }
+
+  return {
+    viewStart,
+    viewEnd,
+    viewSpan,
+    playheadRatio: null,
+    playheadDirection: loopPos < viewStart ? 'left' : 'right',
+  };
 }
 
 function drawRoundedRect(
@@ -115,16 +228,18 @@ export function drawStaticTimelineLayer({
   const plotY = rulerHeight;
   const plotH = Math.max(1, contentHeight - rulerHeight);
   const subDivisions = viewSpan <= 8 ? 4 : viewSpan <= 16 ? 2 : 1;
-  const totalSteps = Math.round(viewSpan * subDivisions);
+  const firstStep = Math.ceil(viewStart * subDivisions - 1e-6);
+  const lastStep = Math.floor(viewEnd * subDivisions + 1e-6);
 
   // Background
   ctx.fillStyle = '#09090b'; // zinc-950
   ctx.fillRect(0, 0, width, contentHeight);
 
-  // Vertical time grid lines
-  for (let i = 0; i <= totalSteps; i++) {
-    const x = Math.round((i / totalSteps) * plotW) + 0.5;
-    ctx.strokeStyle = i % subDivisions === 0 ? '#27272a' : '#18181b';
+  // Vertical time grid lines anchored to musical bar/subdivision boundaries
+  for (let step = firstStep; step <= lastStep; step++) {
+    const cycle = step / subDivisions;
+    const x = Math.round(((cycle - viewStart) / viewSpan) * plotW) + 0.5;
+    ctx.strokeStyle = step % subDivisions === 0 ? '#27272a' : '#18181b';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x, rulerHeight);
@@ -281,10 +396,11 @@ export interface RulerAndPlayheadParams {
   rulerHeight: number;
   viewStart: number;
   viewSpan: number;
-  playheadRatio: number;
+  playheadRatio: number | null;
+  playheadDirection?: 'left' | 'right' | null;
 }
 
-/** Draws the sticky top bar-number ruler and the vertical emerald playhead. */
+/** Draws the sticky top bar-number ruler and the vertical emerald playhead (or off-screen edge cue). */
 export function drawTimelineRulerAndPlayhead({
   ctx,
   width,
@@ -294,9 +410,9 @@ export function drawTimelineRulerAndPlayhead({
   viewStart,
   viewSpan,
   playheadRatio,
+  playheadDirection = null,
 }: RulerAndPlayheadParams): void {
-  const subDivisions = viewSpan <= 8 ? 4 : viewSpan <= 16 ? 2 : 1;
-  const totalSteps = Math.round(viewSpan * subDivisions);
+  const viewEnd = viewStart + viewSpan;
 
   // Pinned top ruler background & bottom border
   ctx.fillStyle = '#18181b'; // zinc-900
@@ -312,12 +428,13 @@ export function drawTimelineRulerAndPlayhead({
   const pxPerCycle = width / viewSpan;
   const labelStep =
     pxPerCycle >= 24 ? 1 : pxPerCycle >= 12 ? 2 : pxPerCycle >= 6 ? 4 : 8;
+  const firstBar = Math.ceil(viewStart - 1e-6);
+  const lastBar = Math.floor(viewEnd + 1e-6);
 
-  for (let i = 0; i <= totalSteps; i++) {
-    if (i % subDivisions !== 0) continue;
-    const cycleIdx = i / subDivisions;
-    if (cycleIdx % labelStep !== 0 && i < totalSteps) continue;
-    const x = Math.round((i / totalSteps) * width) + 0.5;
+  for (let barIdx = firstBar; barIdx <= lastBar; barIdx++) {
+    const isEndEdge = barIdx >= viewEnd - 1e-6;
+    if (barIdx % labelStep !== 0 && !isEndEdge) continue;
+    const x = Math.round(((barIdx - viewStart) / viewSpan) * width) + 0.5;
     ctx.strokeStyle = '#27272a';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -325,17 +442,35 @@ export function drawTimelineRulerAndPlayhead({
     ctx.lineTo(x, scrollTop + rulerHeight);
     ctx.stroke();
 
-    if (i < totalSteps) {
+    if (!isEndEdge && x + 4 < width - 12) {
       ctx.fillStyle = '#a1a1aa'; // zinc-400
       ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.fillText(
-        `${viewStart + cycleIdx + 1}`,
-        x + 4,
-        scrollTop + rulerHeight / 2,
-      );
+      ctx.fillText(`${barIdx + 1}`, x + 4, scrollTop + rulerHeight / 2);
     }
+  }
+
+  if (playheadRatio === null) {
+    if (playheadDirection) {
+      const midY = scrollTop + rulerHeight / 2;
+      ctx.save();
+      ctx.fillStyle = '#34d399'; // emerald-400
+      ctx.beginPath();
+      if (playheadDirection === 'left') {
+        ctx.moveTo(2, midY);
+        ctx.lineTo(8, midY - 4);
+        ctx.lineTo(8, midY + 4);
+      } else {
+        ctx.moveTo(width - 2, midY);
+        ctx.lineTo(width - 8, midY - 4);
+        ctx.lineTo(width - 8, midY + 4);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    return;
   }
 
   // Vertical thin playhead bar

@@ -1,9 +1,11 @@
 /**
  * Collapsible bottom song timeline panel coordinating the toolbar, left TRACK
- * column (sample navigation + per-lane Mute/Solo), and 60fps plot canvas.
+ * column (sample navigation + per-lane Mute/Solo), 60fps plot canvas, and
+ * full-song overview navigator bar.
  */
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -20,6 +22,13 @@ import {
   toggleLaneSolo,
 } from '../lib/mixerStore';
 import { getPlaybackSnapshot, seekPlayback } from '../lib/strudel';
+import { computeTimelineWindow } from '../lib/timeline';
+import {
+  clampTimelineViewStart,
+  computeVisibleTimelineRange,
+  getEffectiveViewWindow,
+  stepTimelineViewStart,
+} from '../lib/timelineRenderer';
 import { getTimelineSnapshot, subscribeTimeline } from '../lib/timelineStore';
 import {
   projectTreeAtom,
@@ -36,6 +45,7 @@ import {
   type ViewWindowOption,
 } from './timeline/constants';
 import { TimelineCanvas } from './timeline/TimelineCanvas';
+import { TimelineOverviewBar } from './timeline/TimelineOverviewBar';
 import { TimelineToolbar } from './timeline/TimelineToolbar';
 import { TimelineTrackColumn } from './timeline/TimelineTrackColumn';
 
@@ -57,11 +67,30 @@ export function TimelineVisualizer() {
   const [height, setHeight] = useAtom(timelineHeightAtom);
   const [isResizing, setIsResizing] = useState(false);
   const [viewWindow, setViewWindow] = useState<ViewWindowOption>(16);
+  const [manualViewStart, setManualViewStart] = useState<number | null>(null);
+  const [followedViewStart, setFollowedViewStart] = useState(0);
   const [redrawSignal, setRedrawSignal] = useState(0);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const readoutRef = useRef<HTMLSpanElement | null>(null);
+  const overviewPlayheadRef = useRef<HTMLDivElement | null>(null);
+
+  const effectiveWindow = getEffectiveViewWindow(
+    timeline.loopCycles,
+    viewWindow,
+  );
+  const isZoomedIn = effectiveWindow < timeline.loopCycles;
+  const followPlayhead = manualViewStart === null;
+  const activeViewStart = clampTimelineViewStart(
+    manualViewStart ?? followedViewStart,
+    timeline.loopCycles,
+    viewWindow,
+  );
+  const activeViewEnd = Math.min(
+    timeline.loopCycles,
+    activeViewStart + effectiveWindow,
+  );
 
   const sampleById = useMemo(() => {
     const map = new Map<string, SampleInfo>();
@@ -97,6 +126,78 @@ export function TimelineVisualizer() {
     return () => observer.disconnect();
   }, [visible]);
 
+  const handleManualViewStart = useCallback(
+    (nextStart: number) => {
+      setManualViewStart(
+        clampTimelineViewStart(nextStart, timeline.loopCycles, viewWindow),
+      );
+    },
+    [timeline.loopCycles, viewWindow],
+  );
+
+  const handleStepView = useCallback(
+    (direction: -1 | 1) => {
+      setManualViewStart(
+        stepTimelineViewStart(
+          activeViewStart,
+          direction,
+          timeline.loopCycles,
+          viewWindow,
+        ),
+      );
+    },
+    [activeViewStart, timeline.loopCycles, viewWindow],
+  );
+
+  const handleToggleFollow = useCallback(() => {
+    if (manualViewStart !== null) {
+      const { loopPos } = computeTimelineWindow(
+        getPlaybackSnapshot().now,
+        timeline.loopCycles,
+      );
+      const range = computeVisibleTimelineRange(
+        loopPos,
+        timeline.loopCycles,
+        viewWindow,
+        null,
+      );
+      setFollowedViewStart(range.viewStart);
+      setManualViewStart(null);
+      return;
+    }
+    setManualViewStart(activeViewStart);
+  }, [activeViewStart, manualViewStart, timeline.loopCycles, viewWindow]);
+
+  function handleChangeViewWindow(nextWindow: ViewWindowOption) {
+    setViewWindow(nextWindow);
+    if (nextWindow === 'all' || nextWindow >= timeline.loopCycles) {
+      setManualViewStart(null);
+      setFollowedViewStart(0);
+      return;
+    }
+    if (manualViewStart !== null) {
+      setManualViewStart(
+        clampTimelineViewStart(
+          manualViewStart,
+          timeline.loopCycles,
+          nextWindow,
+        ),
+      );
+    } else {
+      const { loopPos } = computeTimelineWindow(
+        getPlaybackSnapshot().now,
+        timeline.loopCycles,
+      );
+      const range = computeVisibleTimelineRange(
+        loopPos,
+        timeline.loopCycles,
+        nextWindow,
+        null,
+      );
+      setFollowedViewStart(range.viewStart);
+    }
+  }
+
   async function handleTogglePlayPause() {
     if (status === 'playing') {
       await handlePause();
@@ -115,6 +216,8 @@ export function TimelineVisualizer() {
     } else {
       seekPlayback(0);
     }
+    setManualViewStart(null);
+    setFollowedViewStart(0);
     setRedrawSignal((n) => n + 1);
   }
 
@@ -177,45 +280,68 @@ export function TimelineVisualizer() {
         isPlaying={status === 'playing'}
         loopCycles={timeline.loopCycles}
         viewWindow={viewWindow}
+        viewStart={activeViewStart}
+        viewEnd={activeViewEnd}
+        followPlayhead={followPlayhead}
         readoutRef={readoutRef}
         onToggleVisible={() => setVisible((prev) => !prev)}
         onTogglePlayPause={() => void handleTogglePlayPause()}
         onRewind={() => void handleRewind()}
-        onChangeViewWindow={setViewWindow}
+        onChangeViewWindow={handleChangeViewWindow}
+        onStepView={handleStepView}
+        onToggleFollow={handleToggleFollow}
       />
 
       {visible && (
-        <div
-          ref={scrollContainerRef}
-          style={{ height }}
-          className="flex w-full overflow-x-hidden overflow-y-auto bg-zinc-950"
-        >
-          <TimelineTrackColumn
-            lanes={timeline.lanes}
-            sampleById={sampleById}
-            mixer={mixer}
-            contentHeight={contentHeight}
-            onSelectSample={setSelectedSample}
-            onToggleMute={toggleLaneMute}
-            onToggleSolo={toggleLaneSolo}
-            onResetMixer={resetActiveMixer}
-          />
+        <>
+          <div
+            ref={scrollContainerRef}
+            style={{ height }}
+            className="flex w-full overflow-x-hidden overflow-y-auto bg-zinc-950"
+          >
+            <TimelineTrackColumn
+              lanes={timeline.lanes}
+              sampleById={sampleById}
+              mixer={mixer}
+              contentHeight={contentHeight}
+              onSelectSample={setSelectedSample}
+              onToggleMute={toggleLaneMute}
+              onToggleSolo={toggleLaneSolo}
+              onResetMixer={resetActiveMixer}
+            />
 
-          <TimelineCanvas
-            timeline={timeline}
-            mixer={mixer}
-            isPlaying={status === 'playing'}
-            viewWindow={viewWindow}
-            viewportSize={viewportSize}
-            contentHeight={contentHeight}
-            redrawSignal={redrawSignal}
-            scrollContainerRef={scrollContainerRef}
-            readoutRef={readoutRef}
-            onSelectLocation={(loc) =>
-              editorRef?.current?.revealRange(loc.start, loc.end)
-            }
-          />
-        </div>
+            <TimelineCanvas
+              timeline={timeline}
+              mixer={mixer}
+              isPlaying={status === 'playing'}
+              viewWindow={viewWindow}
+              manualViewStart={manualViewStart}
+              viewportSize={viewportSize}
+              contentHeight={contentHeight}
+              redrawSignal={redrawSignal}
+              scrollContainerRef={scrollContainerRef}
+              readoutRef={readoutRef}
+              overviewPlayheadRef={overviewPlayheadRef}
+              onFollowedViewStartChange={setFollowedViewStart}
+              onPanViewStart={handleManualViewStart}
+              onSelectLocation={(loc) =>
+                editorRef?.current?.revealRange(loc.start, loc.end)
+              }
+            />
+          </div>
+
+          {isZoomedIn && (
+            <TimelineOverviewBar
+              loopCycles={timeline.loopCycles}
+              viewStart={activeViewStart}
+              viewSpan={effectiveWindow}
+              followPlayhead={followPlayhead}
+              playheadRef={overviewPlayheadRef}
+              onChangeViewStart={handleManualViewStart}
+              onStepView={handleStepView}
+            />
+          )}
+        </>
       )}
     </section>
   );
