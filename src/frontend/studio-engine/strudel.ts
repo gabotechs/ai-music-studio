@@ -13,6 +13,7 @@ import {
   type StrudelPattern,
   type StrudelRepl,
   samples,
+  setAudioContext,
   webaudioOutput,
 } from '@strudel/web';
 import { laneNameForValue } from '../../@common/lane';
@@ -33,8 +34,8 @@ export interface PlaybackSnapshot {
 }
 
 let audioContext: AudioContext | null = null;
-let audioInitialized = false;
-let booted = false;
+let initAudioPromise: Promise<void> | null = null;
+let bootReplPromise: Promise<StrudelRepl> | null = null;
 let lastEvalError: unknown = null;
 let activeRepl: StrudelRepl | null = null;
 let lastEvaluatedPattern: StrudelPattern | null = null;
@@ -142,18 +143,28 @@ export function getAudioState(): string {
   }
 }
 
-/** Initializes Web Audio once and resumes the `AudioContext` if suspended. */
-export async function ensureAudio(): Promise<string> {
+function getOrCreateAudioContext(): AudioContext {
   if (!audioContext || audioContext.state === 'closed') {
     audioContext = new AudioContext();
+    setAudioContext(audioContext);
+    initAudioPromise = null;
   }
-  if (!audioInitialized) {
-    await initAudio();
-    audioInitialized = true;
+  return audioContext;
+}
+
+/** Initializes Web Audio once (deduplicating concurrent calls) and resumes the `AudioContext` if suspended. */
+export async function ensureAudio(): Promise<string> {
+  const ctx = getOrCreateAudioContext();
+  if (!initAudioPromise) {
+    initAudioPromise = initAudio().catch((err) => {
+      initAudioPromise = null;
+      throw err;
+    });
   }
-  const ctx = getAudioContext();
-  if (ctx && ctx.state === 'suspended') {
-    await ctx.resume();
+  await initAudioPromise;
+  const activeCtx = getAudioContext() ?? ctx;
+  if (activeCtx && activeCtx.state === 'suspended') {
+    await activeCtx.resume();
   }
   return getAudioState();
 }
@@ -174,15 +185,15 @@ export async function refreshLocalSamples(): Promise<string[]> {
   }
 }
 
-/** Boots Strudel with an explicit `AudioContext` and loads local samples. */
+/** Boots Strudel once with a single `AudioContext` (safe under concurrent StrictMode mounts) and loads local samples. */
 export async function bootStrudel(): Promise<{
   audioState: string;
   localSamples: string[];
 }> {
-  if (!booted) {
-    audioContext = new AudioContext();
-    activeRepl = await initStrudel({
-      audioContext,
+  if (!bootReplPromise) {
+    const ctx = getOrCreateAudioContext();
+    bootReplPromise = initStrudel({
+      audioContext: ctx,
       defaultOutput: async (
         hap: StrudelHap,
         deadline: number,
@@ -205,9 +216,17 @@ export async function bootStrudel(): Promise<{
       onEvalError: (err: unknown) => {
         lastEvalError = err;
       },
-    });
-    booted = true;
+    })
+      .then((repl) => {
+        activeRepl = repl;
+        return repl;
+      })
+      .catch((err) => {
+        bootReplPromise = null;
+        throw err;
+      });
   }
+  await bootReplPromise;
   try {
     await ensureAudio();
   } catch {
