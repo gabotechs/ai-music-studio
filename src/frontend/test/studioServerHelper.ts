@@ -3,13 +3,13 @@
  * Hono instance backed by an isolated temporary `AI_MUSIC_STUDIO_HOME` directory.
  *
  * No TCP ports are bound and no mocks are needed for server endpoints: React
- * components exercise the real `src/client/lib/api.ts`, real Hono routes, and
+ * components exercise the real `src/frontend/lib/api.ts`, real Hono routes, and
  * real filesystem operations.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createStudioServer } from '../../server/server.ts';
+import { createStudioServer } from '../../backend/server.ts';
 
 export interface TestStudioServer {
   studioHomeDir: string;

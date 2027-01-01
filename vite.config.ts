@@ -7,6 +7,7 @@ const serverPort = Number(process.env.STRUDEL_PORT || 4322);
 const serverTarget = `http://127.0.0.1:${serverPort}`;
 
 export default defineConfig({
+  root: path.resolve(import.meta.dirname, 'src/frontend'),
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -16,6 +17,10 @@ export default defineConfig({
       ),
     },
   },
+  build: {
+    outDir: path.resolve(import.meta.dirname, 'dist/frontend'),
+    emptyOutDir: true,
+  },
   server: {
     port: 5173,
     proxy: {
@@ -24,6 +29,8 @@ export default defineConfig({
       '/status': serverTarget,
       '/play': serverTarget,
       '/stop': serverTarget,
+      '/render': serverTarget,
+      '/offline-renderer': serverTarget,
       '/samples': serverTarget,
       '/file': serverTarget,
       '/save': serverTarget,

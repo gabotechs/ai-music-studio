@@ -1,6 +1,6 @@
 /**
  * Shared project discovery and scaffolding helpers used by both the Hono
- * studio server (`server.ts`) and the CLI (`cli.ts`).
+ * studio backend (`src/backend/server.ts`) and the CLI (`src/cli/index.ts`).
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';

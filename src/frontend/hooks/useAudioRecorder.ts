@@ -4,7 +4,7 @@
  * and resolves `stopRecording()` with an uncompressed 16-bit PCM WAV Blob.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { audioBufferToMono, encodeWavBlob } from '../lib/wav';
+import { audioBufferToMono, encodeWavBlob } from '../../shared/wav';
 
 export type RecordingState = 'idle' | 'recording' | 'processing';
 

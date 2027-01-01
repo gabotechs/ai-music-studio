@@ -1,6 +1,7 @@
 /**
- * Shared protocol types exchanged between the Hono studio server (`server/`),
- * the CLI (`server/cli.ts`), and the browser studio monitor (`src/`).
+ * Shared protocol types exchanged between the Hono studio backend (`src/backend/`),
+ * the CLI (`src/cli/`), the browser studio UI (`src/frontend/`), and the
+ * standalone offline renderer (`src/offline-renderer/`).
  */
 
 /** A single saved revision entry in a sample's `.yaml` sidecar. */

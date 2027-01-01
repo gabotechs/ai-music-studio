@@ -95,7 +95,7 @@ const shutdown = (code = 0) => {
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
-const serverProc = spawn(localBin('tsx'), ['watch', 'src/server/dev.ts'], {
+const serverProc = spawn(localBin('tsx'), ['watch', 'src/backend/dev.ts'], {
   stdio: ['ignore', 'pipe', 'pipe'],
   env: process.env,
 });

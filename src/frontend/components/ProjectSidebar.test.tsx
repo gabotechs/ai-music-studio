@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initSample } from '../../server/sampleStore';
+import { initSample } from '../../backend/sampleStore';
 import {
   StudioContext,
   type StudioContextValue,

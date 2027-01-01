@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commitSample, initSample } from '../../server/sampleStore';
+import { commitSample, initSample } from '../../backend/sampleStore';
 import type { SampleInfo } from '../../shared/protocol';
 import { parseSampleYaml } from '../../shared/sampleMetadata';
 import {

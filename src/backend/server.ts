@@ -1,7 +1,8 @@
 /**
  * Loopback-only Hono control server for AI Music Studio.
  *
- * Serves the built React UI (`dist/`), dynamically exposes local audio samples
+ * Serves the built React UI (`dist/frontend/`) and standalone offline renderer
+ * (`dist/offline-renderer/`), dynamically exposes local audio samples
  * under `/samples/strudel.json` and `/samples/*`, pushes `play` / `stop`
  * commands to the connected browser engine via SSE (`/events`), and waits for
  * evaluation + audio status acknowledgements via `POST /ack`.
@@ -916,8 +917,27 @@ export function createStudioServer({
     let chromeProc: ChildProcess | undefined;
 
     try {
+      const offlineRendererHtml = path.join(
+        rootDir,
+        'dist',
+        'offline-renderer',
+        'index.html',
+      );
+      try {
+        await fs.access(offlineRendererHtml);
+      } catch {
+        return c.json<ErrorResponse>(
+          {
+            ok: false,
+            error:
+              'Offline renderer bundle not found (dist/offline-renderer/index.html). Run `npm run build` first.',
+          },
+          500,
+        );
+      }
+
       const chromePath = await findChrome();
-      const renderUrl = `http://${host}:${port}/?renderId=${encodeURIComponent(id)}`;
+      const renderUrl = `http://${host}:${port}/offline-renderer/?renderId=${encodeURIComponent(id)}`;
 
       const wav = await new Promise<ArrayBuffer>((resolve, reject) => {
         const timeoutMs = Math.max(
@@ -1060,9 +1080,14 @@ export function createStudioServer({
     return c.json<SaveResponse>({ ok: true, file: target });
   });
 
-  // Serve built React app from dist/ (resolved relative to package root, not cwd)
+  // Serve standalone offline renderer (`dist/offline-renderer/`) and built React UI (`dist/frontend/`)
   const distRoot = path.relative(process.cwd(), path.join(rootDir, 'dist'));
-  app.use('/*', serveStatic({ root: distRoot || '.' }));
+  const frontendDistRoot = path.relative(
+    process.cwd(),
+    path.join(rootDir, 'dist', 'frontend'),
+  );
+  app.use('/offline-renderer/*', serveStatic({ root: distRoot || '.' }));
+  app.use('/*', serveStatic({ root: frontendDistRoot || '.' }));
 
   let server: ReturnType<typeof serve> | null = null;
   return {

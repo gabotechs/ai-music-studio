@@ -5,6 +5,7 @@ import viteConfig from './vite.config.ts';
 export default mergeConfig(
   viteConfig,
   defineConfig({
+    root: import.meta.dirname,
     resolve: {
       alias: {
         '@strudel/web': path.resolve(
@@ -15,8 +16,11 @@ export default mergeConfig(
     },
     test: {
       environment: 'jsdom',
-      include: ['src/client/**/*.test.{ts,tsx}'],
-      setupFiles: ['./src/client/test/setup.ts'],
+      include: [
+        'src/frontend/**/*.test.{ts,tsx}',
+        'src/offline-renderer/**/*.test.ts',
+      ],
+      setupFiles: ['./src/frontend/test/setup.ts'],
       server: {
         deps: {
           inline: [/@strudel\//, /@kabelsalat\//],

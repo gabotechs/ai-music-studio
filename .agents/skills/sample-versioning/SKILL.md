@@ -21,13 +21,13 @@ Versioned samples live directly in a `samples/` directory (no `.versions/` subfo
 └── rec-1.v2.wav      # Processed / tuned revision
 ```
 
-User projects and shared samples are stored outside the repository (resolved via `src/server/paths.ts`):
+User projects and shared samples are stored outside the repository (resolved via `src/backend/paths.ts`):
 
 - **macOS / Linux:** `~/.ai-music-studio/projects/<project>/samples/` and `~/.ai-music-studio/samples/`
 - **Windows:** `%APPDATA%\ai-music-studio\projects\<project>\samples\`
 - **Override:** `AI_MUSIC_STUDIO_HOME`
 
-The studio server (`src/server/server.ts`) reads `<id>.yaml` first, maps the Strudel sound name `<id>` to the active `version`'s `path`, and hides all other claimed `<id>.vN.wav` files from the sample list so old versions never appear as duplicate samples.
+The studio server (`src/backend/server.ts`) reads `<id>.yaml` first, maps the Strudel sound name `<id>` to the active `version`'s `path`, and hides all other claimed `<id>.vN.wav` files from the sample list so old versions never appear as duplicate samples.
 
 ---
 
@@ -57,7 +57,7 @@ versions:
 
 ## 3. CLI Commands (`npm run studio -- sample ...`)
 
-All CLI commands use the shared store (`src/server/sampleStore.ts`) and automatically notify the running studio server (`POST /samples/notify`) so the browser UI refreshes immediately over SSE (`samples-changed`).
+All CLI commands use the shared store (`src/backend/sampleStore.ts`) and automatically notify the running studio server (`POST /samples/notify`) so the browser UI refreshes immediately over SSE (`samples-changed`).
 
 ### Target directory flags (supported on all subcommands)
 

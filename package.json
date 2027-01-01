@@ -22,7 +22,7 @@
     "agents"
   ],
   "bin": {
-    "ai-music-studio": "./dist/server/cli.js"
+    "ai-music-studio": "./dist/cli/index.js"
   },
   "files": [
     "dist",
@@ -31,22 +31,22 @@
     "README.md"
   ],
   "scripts": {
-    "build": "vite build && tsc -p tsconfig.server.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && vite build && vite build --config vite.offline-renderer.config.ts && tsc -p tsconfig.node.json",
     "prepublishOnly": "npm run build && npm test",
     "dev": "tsx scripts/dev.ts",
-    "dev:server": "tsx watch src/server/dev.ts",
+    "dev:server": "tsx watch src/backend/dev.ts",
     "dev:ui": "vite",
-    "test": "node --test \"src/server/**/*.test.ts\" \"src/shared/**/*.test.ts\" && vitest run",
+    "test": "node --test \"src/backend/**/*.test.ts\" \"src/shared/**/*.test.ts\" && vitest run",
     "test:ui": "vitest",
     "lint": "biome lint .",
     "format": "biome format --write .",
     "check": "biome check .",
     "check:fix": "biome check --write .",
-    "studio": "tsx src/server/cli.ts",
-    "studio:new": "tsx src/server/cli.ts new",
-    "studio:play": "tsx src/server/cli.ts play",
-    "studio:stop": "tsx src/server/cli.ts stop",
-    "studio:status": "tsx src/server/cli.ts status"
+    "studio": "tsx src/cli/index.ts",
+    "studio:new": "tsx src/cli/index.ts new",
+    "studio:play": "tsx src/cli/index.ts play",
+    "studio:stop": "tsx src/cli/index.ts stop",
+    "studio:status": "tsx src/cli/index.ts status"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.15",
