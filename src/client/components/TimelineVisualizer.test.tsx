@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,7 @@ import {
   resetAllMixers,
   setActiveMixerFile,
 } from '../lib/mixerStore';
+import { getPlaybackSnapshot, seekPlayback } from '../lib/strudel';
 import { scheduleTimelineAnalysis } from '../lib/timelineStore';
 import { projectTreeAtom, selectedSampleAtom } from '../state/editorAtoms';
 import { TimelineVisualizer } from './TimelineVisualizer';
@@ -30,7 +31,11 @@ beforeAll(() => {
 });
 
 function makeFakePattern(
-  lanes: Array<{ s: string; note?: string }>,
+  lanes: Array<{
+    s: string;
+    note?: string;
+    locations?: Array<{ start: number; end: number }>;
+  }>,
 ): TimelinePattern {
   return {
     queryArc(start: number, end: number) {
@@ -43,6 +48,9 @@ function makeFakePattern(
             part: { begin: cycle, end: cycle + 0.5 },
             whole: { begin: cycle, end: cycle + 0.5 },
             value: { s: lane.s, ...(lane.note ? { note: lane.note } : {}) },
+            ...(lane.locations
+              ? { context: { locations: lane.locations } }
+              : {}),
           });
         }
       }
@@ -244,5 +252,75 @@ describe('TimelineVisualizer', () => {
     expect(
       screen.queryByRole('button', { name: /^reset$/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it('jumps to source code on note click and exclusively moves the playhead from the top bar-number ruler', async () => {
+    const code = 'stack(s("kick-club"), note("e3").s("bass-sub"))';
+    const noteStart = code.indexOf('e3');
+    const noteEnd = noteStart + 2;
+    const revealRange = vi.fn();
+    seekPlayback(0);
+
+    const pattern = makeFakePattern([
+      { s: 'kick-club' },
+      {
+        s: 'bass-sub',
+        note: 'e3',
+        locations: [{ start: noteStart, end: noteEnd }],
+      },
+    ]);
+    scheduleTimelineAnalysis(code, pattern);
+
+    const { container } = renderTimeline({
+      status: 'stopped',
+      editorRef: {
+        current: {
+          getValue: () => code,
+          setValue: vi.fn(),
+          setError: vi.fn(),
+          revealRange,
+        },
+      },
+    });
+
+    await screen.findByRole('button', { name: 'Mute bass-sub' });
+    const canvas = container.querySelector('canvas');
+    expect(canvas).not.toBeNull();
+    if (!canvas) throw new Error('Expected timeline canvas');
+
+    // Mock canvas box: width 400, default height 160 (ruler y 0..22, lane 0 y 22..91, lane 1 y 91..160)
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      top: 50,
+      right: 500,
+      bottom: 210,
+      width: 400,
+      height: 160,
+      x: 100,
+      y: 50,
+      toJSON: () => ({}),
+    });
+
+    // Clicking a note block jumps to code and leaves the playhead at 0
+    fireEvent.pointerDown(canvas, { clientX: 180, clientY: 170 });
+    fireEvent.pointerUp(window, { clientX: 180, clientY: 170 });
+    expect(revealRange).toHaveBeenCalledTimes(1);
+    expect(revealRange).toHaveBeenCalledWith(noteStart, noteEnd);
+    expect(getPlaybackSnapshot().now).toBe(0);
+
+    // Clicking or dragging in empty lane space below the ruler does NOT move the playhead
+    revealRange.mockClear();
+    fireEvent.pointerDown(canvas, { clientX: 400, clientY: 170 });
+    fireEvent.pointerMove(window, { clientX: 450, clientY: 170 });
+    fireEvent.pointerUp(window, { clientX: 450, clientY: 170 });
+    expect(revealRange).not.toHaveBeenCalled();
+    expect(getPlaybackSnapshot().now).toBe(0);
+
+    // Clicking and dragging on the top bar-number ruler (relY = 10 < 22) moves the playhead
+    fireEvent.pointerDown(canvas, { clientX: 250, clientY: 60 });
+    fireEvent.pointerMove(window, { clientX: 350, clientY: 60 });
+    fireEvent.pointerUp(window, { clientX: 350, clientY: 60 });
+    expect(revealRange).not.toHaveBeenCalled();
+    expect(getPlaybackSnapshot().now).toBeGreaterThan(0);
   });
 });

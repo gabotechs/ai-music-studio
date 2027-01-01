@@ -35,7 +35,12 @@ import {
   toggleLaneSolo,
 } from '../lib/mixerStore';
 import { getPlaybackSnapshot, seekPlayback } from '../lib/strudel';
-import { computeTimelineWindow, formatTimelineSeconds } from '../lib/timeline';
+import {
+  computeTimelineWindow,
+  findTimelineEventAtPoint,
+  formatTimelineSeconds,
+  pickTimelineEventLocation,
+} from '../lib/timeline';
 import { getTimelineSnapshot, subscribeTimeline } from '../lib/timelineStore';
 import {
   projectTreeAtom,
@@ -85,8 +90,14 @@ function drawRoundedRect(
 
 /** Renders the collapsible bottom timeline panel with a live vertical playhead. */
 export function TimelineVisualizer() {
-  const { status, evaluateCurrent, handlePause, handleResume, handleStop } =
-    useStudio();
+  const {
+    status,
+    editorRef,
+    evaluateCurrent,
+    handlePause,
+    handleResume,
+    handleStop,
+  } = useStudio();
   const timeline = useSyncExternalStore(subscribeTimeline, getTimelineSnapshot);
   const mixer = useSyncExternalStore(subscribeMixer, getMixerSnapshot);
   const projectTree = useAtomValue(projectTreeAtom);
@@ -99,7 +110,13 @@ export function TimelineVisualizer() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const readoutRef = useRef<HTMLSpanElement | null>(null);
-  const viewBoundsRef = useRef({ viewStart: 0, viewSpan: 8, plotW: 1 });
+  const viewBoundsRef = useRef({
+    viewStart: 0,
+    viewEnd: 0,
+    viewSpan: 8,
+    plotW: 1,
+    plotH: 1,
+  });
   const drawFrameRef = useRef<() => void>(() => {});
   const staticLayerRef = useRef<CachedStaticLayer | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
@@ -211,7 +228,7 @@ export function TimelineVisualizer() {
       const plotW = width;
       const plotY = RULER_HEIGHT;
       const plotH = Math.max(1, contentHeight - RULER_HEIGHT);
-      viewBoundsRef.current = { viewStart, viewSpan, plotW };
+      viewBoundsRef.current = { viewStart, viewEnd, viewSpan, plotW, plotH };
       const subDivisions = viewSpan <= 8 ? 4 : viewSpan <= 16 ? 2 : 1;
       const totalSteps = Math.round(viewSpan * subDivisions);
 
@@ -509,23 +526,103 @@ export function TimelineVisualizer() {
     }
   }
 
+  function getClickViewBounds() {
+    const effectiveWindow =
+      viewWindow === 'all' || viewWindow >= timeline.loopCycles
+        ? timeline.loopCycles
+        : viewWindow;
+    const viewStart =
+      viewBoundsRef.current.viewEnd > viewBoundsRef.current.viewStart
+        ? viewBoundsRef.current.viewStart
+        : 0;
+    const viewEnd =
+      viewBoundsRef.current.viewEnd > viewBoundsRef.current.viewStart
+        ? Math.min(timeline.loopCycles, viewBoundsRef.current.viewEnd)
+        : effectiveWindow;
+    return { viewStart, viewEnd };
+  }
+
+  function handleCanvasPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const relX = e.clientX - rect.left;
+    const relY = e.clientY - rect.top;
+    const scrollTop = containerRef.current?.scrollTop ?? 0;
+
+    if (relY >= scrollTop && relY < scrollTop + RULER_HEIGHT) {
+      canvas.style.cursor = 'pointer';
+      return;
+    }
+
+    const plotW = rect.width > 0 ? rect.width : viewBoundsRef.current.plotW;
+    const plotH = Math.max(1, contentHeight - RULER_HEIGHT);
+    const { viewStart, viewEnd } = getClickViewBounds();
+    const hit = findTimelineEventAtPoint({
+      events: timeline.events,
+      lanes: timeline.lanes,
+      viewStart,
+      viewEnd,
+      relX,
+      relY,
+      scrollTop,
+      rulerHeight: RULER_HEIGHT,
+      plotW,
+      plotH,
+    });
+    const hitLoc = hit ? pickTimelineEventLocation(hit, timeline.code) : null;
+    canvas.style.cursor = hitLoc ? 'pointer' : 'default';
+  }
+
   function handleCanvasPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (!canvasRef.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
 
-    e.preventDefault();
-    seekFromClientX(e.clientX);
+    const rect = canvas.getBoundingClientRect();
+    const relX = e.clientX - rect.left;
+    const relY = e.clientY - rect.top;
+    const scrollTop = containerRef.current?.scrollTop ?? 0;
 
-    function handlePointerMove(moveEvent: PointerEvent) {
-      seekFromClientX(moveEvent.clientX);
+    // Playhead seeking/scrubbing is exclusively handled on the top bar-number ruler.
+    if (relY >= scrollTop && relY < scrollTop + RULER_HEIGHT) {
+      e.preventDefault();
+      seekFromClientX(e.clientX);
+
+      function handlePointerMove(moveEvent: PointerEvent) {
+        seekFromClientX(moveEvent.clientX);
+      }
+
+      function handlePointerUp() {
+        window.removeEventListener('pointermove', handlePointerMove);
+        window.removeEventListener('pointerup', handlePointerUp);
+      }
+
+      window.addEventListener('pointermove', handlePointerMove);
+      window.addEventListener('pointerup', handlePointerUp);
+      return;
     }
 
-    function handlePointerUp() {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
+    // Clicking an event block below the ruler jumps to its source token in the editor.
+    const plotW = rect.width > 0 ? rect.width : viewBoundsRef.current.plotW;
+    const plotH = Math.max(1, contentHeight - RULER_HEIGHT);
+    const { viewStart, viewEnd } = getClickViewBounds();
+    const hit = findTimelineEventAtPoint({
+      events: timeline.events,
+      lanes: timeline.lanes,
+      viewStart,
+      viewEnd,
+      relX,
+      relY,
+      scrollTop,
+      rulerHeight: RULER_HEIGHT,
+      plotW,
+      plotH,
+    });
+    const hitLoc = hit ? pickTimelineEventLocation(hit, timeline.code) : null;
+    if (hitLoc) {
+      e.preventDefault();
+      editorRef?.current?.revealRange(hitLoc.start, hitLoc.end);
     }
-
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
   }
 
   async function handleTogglePlayPause() {
@@ -810,7 +907,8 @@ export function TimelineVisualizer() {
           <canvas
             ref={canvasRef}
             onPointerDown={handleCanvasPointerDown}
-            className="block min-w-0 flex-1 cursor-pointer"
+            onPointerMove={handleCanvasPointerMove}
+            className="block min-w-0 flex-1"
           />
         </div>
       )}

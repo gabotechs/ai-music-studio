@@ -23,6 +23,11 @@ declare module '@strudel/web' {
     };
   }
 
+  export interface StrudelSourceLocation {
+    start: number;
+    end: number;
+  }
+
   export interface StrudelHap {
     hasOnset: () => boolean;
     whole: {
@@ -31,6 +36,10 @@ declare module '@strudel/web' {
     };
     duration: { valueOf: () => number };
     value: Record<string, unknown>;
+    context?: {
+      locations?: StrudelSourceLocation[];
+      [key: string]: unknown;
+    };
   }
 
   export interface StrudelPattern {

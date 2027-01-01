@@ -5,8 +5,10 @@ import {
   computeTimelineWindow,
   detectLoopLength,
   extractTimelineEvents,
+  findTimelineEventAtPoint,
   formatTimelineSeconds,
   groupTimelineLanes,
+  pickTimelineEventLocation,
 } from './timeline.ts';
 
 function makeHap(
@@ -161,7 +163,10 @@ describe('detectLoopLength', () => {
 
     // 80-bar arrangement where a sparse accent lane (e.g. crash/chime) phase-shifts
     // across >10% of verification bars while all core section lanes repeat every 80 bars
-    const arrangeWithSparsePhaseShiftedAccent = (begin: number, end: number) => {
+    const arrangeWithSparsePhaseShiftedAccent = (
+      begin: number,
+      end: number,
+    ) => {
       const haps: StrudelHap[] = [];
       for (let c = Math.floor(begin); c < Math.ceil(end); c++) {
         const barInSong = c % 80;
@@ -172,7 +177,9 @@ describe('detectLoopLength', () => {
         } else if (barInSong < 40) {
           haps.push(makeHap(c, c + 0.5, { s: 'stabs', note: `s${barInSong}` }));
         } else if (barInSong < 64) {
-          haps.push(makeHap(c, c + 0.5, { s: 'marimba', note: `m${barInSong}` }));
+          haps.push(
+            makeHap(c, c + 0.5, { s: 'marimba', note: `m${barInSong}` }),
+          );
           haps.push(makeHap(c, c + 0.5, { s: 'flute', note: `f${barInSong}` }));
         } else {
           haps.push(makeHap(c, c + 0.5, { s: 'lead', note: `l${barInSong}` }));
@@ -205,5 +212,145 @@ describe('formatTimelineSeconds', () => {
     assert.equal(formatTimelineSeconds(0, 0.5), '00:00.0');
     assert.equal(formatTimelineSeconds(4, 0.5), '00:08.0');
     assert.equal(formatTimelineSeconds(32.5, 0.5), '01:05.0');
+  });
+});
+
+describe('timeline cell hit-testing and source location lookup', () => {
+  it('extracts hap.context.locations and prefers the token matching event.label', () => {
+    const code = 's("bluebass_one").note("c3 e3 g3")';
+    const sampleStart = code.indexOf('bluebass_one');
+    const noteStart = code.indexOf('e3');
+    const hap: StrudelHap = {
+      ...makeHap(0.33, 0.66, { s: 'bluebass_one', note: 'e3' }),
+      context: {
+        locations: [
+          { start: sampleStart, end: sampleStart + 'bluebass_one'.length },
+          { start: noteStart, end: noteStart + 2 },
+        ],
+      },
+    };
+
+    const [event] = extractTimelineEvents([hap]);
+    const loc = pickTimelineEventLocation(event, code);
+    assert.deepEqual(loc, { start: noteStart, end: noteStart + 2 });
+    assert.equal(code.slice(loc.start, loc.end), 'e3');
+  });
+
+  it('rejects bogus 0-based offsets from single-quoted strings and resolves the real occurrence instead of line 1', () => {
+    const code = [
+      '// Track title: snare-808 in comment',
+      'setcpm(120 / 4)',
+      'stack(',
+      "  s('kick-club*4'),",
+      "  s('~ snare-808 ~ snare-808'),",
+      ')',
+    ].join('\n');
+
+    // Strudel's miniAllStrings parses single-quoted strings with offset 0,
+    // emitting 1-based offsets into the synthetic `"~ snare-808 ~ snare-808"` string.
+    const firstSnareHap: StrudelHap = {
+      ...makeHap(0.25, 0.5, { s: 'snare-808' }),
+      context: { locations: [{ start: 3, end: 12 }] },
+    };
+    const secondSnareHap: StrudelHap = {
+      ...makeHap(0.75, 1.0, { s: 'snare-808' }),
+      context: { locations: [{ start: 15, end: 24 }] },
+    };
+
+    const [firstEv, secondEv] = extractTimelineEvents([
+      firstSnareHap,
+      secondSnareHap,
+    ]);
+    const firstLoc = pickTimelineEventLocation(firstEv, code);
+    const secondLoc = pickTimelineEventLocation(secondEv, code);
+
+    const literalStart = code.indexOf("'~ snare-808 ~ snare-808'") + 1;
+    assert.deepEqual(firstLoc, {
+      start: literalStart + 2,
+      end: literalStart + 11,
+    });
+    assert.deepEqual(secondLoc, {
+      start: literalStart + 14,
+      end: literalStart + 23,
+    });
+    assert.equal(code.slice(firstLoc.start, firstLoc.end), 'snare-808');
+    assert.equal(code.slice(secondLoc.start, secondLoc.end), 'snare-808');
+  });
+
+  it('ignores bogus 0-based locations when a valid double-quoted location is also present', () => {
+    const code = [
+      '// Drums',
+      'setcpm(120 / 4)',
+      's(\'snare-808\').struct("~ x ~ x")',
+    ].join('\n');
+
+    const xStart = code.indexOf('x');
+    const hap: StrudelHap = {
+      ...makeHap(0.25, 0.5, { s: 'snare-808' }),
+      context: {
+        locations: [
+          { start: 1, end: 10 }, // bogus 0-based offset from 'snare-808'
+          { start: xStart, end: xStart + 1 },
+        ],
+      },
+    };
+
+    const [event] = extractTimelineEvents([hap]);
+    const loc = pickTimelineEventLocation(event, code);
+    assert.deepEqual(loc, { start: xStart, end: xStart + 1 });
+    assert.equal(code.slice(loc.start, loc.end), 'x');
+  });
+
+  it('finds the clicked event block and ignores the pinned ruler and empty space', () => {
+    const events = [
+      { start: 0, end: 0.25, lane: 'bd', label: 'bd' },
+      { start: 0.5, end: 0.75, lane: 'bass', label: 'e3' },
+    ];
+    const lanes = groupTimelineLanes(events);
+
+    // Hit bass event at cycle 0.6 in lane 1 (y = ruler 22 + lane0 50 + 25 = 97)
+    const hit = findTimelineEventAtPoint({
+      events,
+      lanes,
+      viewStart: 0,
+      viewEnd: 1,
+      relX: 600,
+      relY: 97,
+      scrollTop: 0,
+      rulerHeight: 22,
+      plotW: 1000,
+      plotH: 100,
+    });
+    assert.equal(hit?.label, 'e3');
+
+    // Empty space in lane 0 at cycle 0.6 -> null
+    const miss = findTimelineEventAtPoint({
+      events,
+      lanes,
+      viewStart: 0,
+      viewEnd: 1,
+      relX: 600,
+      relY: 40,
+      scrollTop: 0,
+      rulerHeight: 22,
+      plotW: 1000,
+      plotH: 100,
+    });
+    assert.equal(miss, null);
+
+    // Clicking on the pinned ruler when scrolled down -> null
+    const rulerClick = findTimelineEventAtPoint({
+      events,
+      lanes,
+      viewStart: 0,
+      viewEnd: 1,
+      relX: 600,
+      relY: 90,
+      scrollTop: 80,
+      rulerHeight: 22,
+      plotW: 1000,
+      plotH: 100,
+    });
+    assert.equal(rulerClick, null);
   });
 });

@@ -49,6 +49,8 @@ export interface TrackEditorHandle {
   setValue: (code: string, options?: { clearHistory?: boolean }) => void;
   /** Displays an evaluation error as inline IDE diagnostics, or clears them when `null`. */
   setError: (err: unknown | null) => void;
+  /** Selects, centers, and focuses a 0-based character offset range in the editor. */
+  revealRange: (startOffset: number, endOffset: number) => void;
 }
 
 export interface TrackEditorProps {
@@ -143,6 +145,27 @@ export function TrackEditor({
         source: d.source,
       }));
       monaco.editor.setModelMarkers(model, 'strudel', markers);
+    },
+    revealRange: (startOffset, endOffset) => {
+      const editor = editorRef.current;
+      const model = editor?.getModel();
+      if (!editor || !model) return;
+
+      const docLen = model.getValueLength();
+      const safeStart = Math.max(0, Math.min(startOffset, docLen));
+      const safeEnd = Math.max(safeStart, Math.min(endOffset, docLen));
+      const startPos = model.getPositionAt(safeStart);
+      const endPos = model.getPositionAt(safeEnd);
+      const range = new monaco.Range(
+        startPos.lineNumber,
+        startPos.column,
+        endPos.lineNumber,
+        endPos.column,
+      );
+
+      editor.setSelection(range);
+      editor.revealRangeInCenterIfOutsideViewport(range);
+      editor.focus();
     },
   }));
 
