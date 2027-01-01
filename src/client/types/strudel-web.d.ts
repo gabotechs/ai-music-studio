@@ -44,6 +44,7 @@ declare module '@strudel/web' {
 
   export interface InitStrudelOptions {
     audioContext?: AudioContext;
+    defaultOutput?: typeof webaudioOutput;
     onEvalError?: (err: unknown) => void;
     prebake?: () => Promise<void> | void;
   }

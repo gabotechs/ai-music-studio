@@ -7,6 +7,11 @@ import {
   StudioContext,
   type StudioContextValue,
 } from '../context/StudioContext';
+import {
+  isActiveLaneAudible,
+  resetAllMixers,
+  setActiveMixerFile,
+} from '../lib/mixerStore';
 import { scheduleTimelineAnalysis } from '../lib/timelineStore';
 import { projectTreeAtom, selectedSampleAtom } from '../state/editorAtoms';
 import { TimelineVisualizer } from './TimelineVisualizer';
@@ -79,6 +84,7 @@ function renderTimeline(
 describe('TimelineVisualizer', () => {
   beforeEach(() => {
     scheduleTimelineAnalysis('', null);
+    resetAllMixers();
   });
 
   it('displays the timeline for a saved track even when playback is stopped', async () => {
@@ -187,5 +193,56 @@ describe('TimelineVisualizer', () => {
 
     await user.click(clapBtn);
     expect(store.get(selectedSampleAtom)).toEqual(sharedClap);
+  });
+
+  it('toggles per-lane Mute, Solo, and Reset in the track column and updates audio audibility', async () => {
+    const user = userEvent.setup();
+    setActiveMixerFile('/projects/demo/track.strudel');
+
+    const pattern = makeFakePattern([
+      { s: 'kick-club' },
+      { s: 'clap-808' },
+      { s: 'bass-sub' },
+    ]);
+    scheduleTimelineAnalysis(
+      'stack(s("kick-club"), s("clap-808"), s("bass-sub"))',
+      pattern,
+    );
+
+    renderTimeline({ status: 'stopped' });
+
+    const muteKick = await screen.findByRole('button', {
+      name: 'Mute kick-club',
+    });
+    const soloBass = screen.getByRole('button', { name: 'Solo bass-sub' });
+    expect(
+      screen.queryByRole('button', { name: /^reset$/i }),
+    ).not.toBeInTheDocument();
+
+    // Mute kick-club -> only kick-club becomes inaudible
+    await user.click(muteKick);
+    expect(muteKick).toHaveAttribute('aria-pressed', 'true');
+    expect(isActiveLaneAudible('kick-club')).toBe(false);
+    expect(isActiveLaneAudible('clap-808')).toBe(true);
+    expect(isActiveLaneAudible('bass-sub')).toBe(true);
+    expect(
+      screen.getByRole('button', { name: /^reset$/i }),
+    ).toBeInTheDocument();
+
+    // Solo bass-sub -> only bass-sub is audible
+    await user.click(soloBass);
+    expect(soloBass).toHaveAttribute('aria-pressed', 'true');
+    expect(isActiveLaneAudible('kick-club')).toBe(false);
+    expect(isActiveLaneAudible('clap-808')).toBe(false);
+    expect(isActiveLaneAudible('bass-sub')).toBe(true);
+
+    // Reset clears all mute/solo flags and hides Reset button
+    await user.click(screen.getByRole('button', { name: /^reset$/i }));
+    expect(isActiveLaneAudible('kick-club')).toBe(true);
+    expect(isActiveLaneAudible('clap-808')).toBe(true);
+    expect(isActiveLaneAudible('bass-sub')).toBe(true);
+    expect(
+      screen.queryByRole('button', { name: /^reset$/i }),
+    ).not.toBeInTheDocument();
   });
 });

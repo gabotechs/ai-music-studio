@@ -10,13 +10,17 @@ import {
   initAudio,
   initStrudel,
   registerSynthSounds,
+  type StrudelHap,
   type StrudelPattern,
   type StrudelRepl,
   samples,
   setAudioContext,
   superdough,
+  webaudioOutput,
 } from '@strudel/web';
 import type { SampleMap } from '../../shared/protocol';
+import { isActiveLaneAudible } from './mixerStore';
+import { laneNameForValue } from './timeline';
 import { scheduleTimelineAnalysis } from './timelineStore';
 import { audioBufferToMono, encodeWavBuffer } from './wav';
 
@@ -165,6 +169,20 @@ export async function bootStrudel(): Promise<{
     audioContext = new AudioContext();
     activeRepl = await initStrudel({
       audioContext,
+      defaultOutput: async (
+        hap: StrudelHap,
+        deadline: number,
+        duration: number,
+        cps: number,
+        targetTime: number,
+      ) => {
+        const value =
+          hap.value && typeof hap.value === 'object'
+            ? (hap.value as Record<string, unknown>)
+            : {};
+        if (!isActiveLaneAudible(laneNameForValue(value))) return;
+        return webaudioOutput(hap, deadline, duration, cps, targetTime);
+      },
       onEvalError: (err: unknown) => {
         lastEvalError = err;
       },
