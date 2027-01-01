@@ -1,11 +1,15 @@
 /**
  * Compact Strudel audition strip for testing a sample with pitch, transpose,
- * or pattern snippets directly inside the studio.
+ * or pattern snippets inside the Sample Editor using an isolated audition
+ * scheduler completely independent of the active song.
  */
 
 import { Play, Square } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useStudio } from '../context/StudioContext';
+import { useEffect, useRef, useState } from 'react';
+import {
+  createStrudelAuditionPlayer,
+  type StrudelAuditionPlayer,
+} from '../lib/audition';
 
 export interface StrudelAuditionStripProps {
   /** Sample ID used to seed the default Strudel audition snippet. */
@@ -13,13 +17,26 @@ export interface StrudelAuditionStripProps {
 }
 
 export function StrudelAuditionStrip({ sampleId }: StrudelAuditionStripProps) {
-  const { status, handleAudition, handleStop } = useStudio();
   const [snippet, setSnippet] = useState(
     `note("c4 d4 e4 g4").s("${sampleId}")`,
   );
+  const [isPlaying, setIsPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const playerRef = useRef<StrudelAuditionPlayer | null>(null);
 
   useEffect(() => {
+    const player = createStrudelAuditionPlayer({
+      onStateChange: setIsPlaying,
+    });
+    playerRef.current = player;
+    return () => {
+      player.stop();
+      playerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    playerRef.current?.stop();
     setSnippet(`note("c4 d4 e4 g4").s("${sampleId}")`);
     setError(null);
   }, [sampleId]);
@@ -27,10 +44,14 @@ export function StrudelAuditionStrip({ sampleId }: StrudelAuditionStripProps) {
   async function runSnippet() {
     setError(null);
     try {
-      await handleAudition(snippet);
+      await playerRef.current?.play(snippet);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  function stopSnippet() {
+    playerRef.current?.stop();
   }
 
   return (
@@ -48,10 +69,10 @@ export function StrudelAuditionStrip({ sampleId }: StrudelAuditionStripProps) {
             <Play className="h-3 w-3 fill-current" />
             Run (⌘↵)
           </button>
-          {status === 'playing' && (
+          {isPlaying && (
             <button
               type="button"
-              onClick={() => void handleStop()}
+              onClick={stopSnippet}
               className="inline-flex items-center gap-1 rounded bg-zinc-800 px-2.5 py-1 text-xs text-zinc-300 hover:bg-zinc-700"
             >
               <Square className="h-3 w-3 fill-current" />

@@ -14,10 +14,19 @@ import {
   RefreshCw,
   Square,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { ProjectTreeResponse, SampleInfo } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
 import { fetchProjectTree } from '../lib/api';
+import { getTimelineSnapshot, subscribeTimeline } from '../lib/timelineStore';
 import { selectedSampleAtom, sidebarWidthAtom } from '../state/editorAtoms';
 import { ProjectSelector } from './ProjectSelector';
 
@@ -29,6 +38,7 @@ interface SampleRowProps {
   sample: SampleInfo;
   isPlaying: boolean;
   isSelected: boolean;
+  laneColor?: string;
   onTogglePlay: (sample: SampleInfo) => void;
   onSelect: (sample: SampleInfo) => void;
 }
@@ -37,9 +47,14 @@ function SampleRow({
   sample,
   isPlaying,
   isSelected,
+  laneColor,
   onTogglePlay,
   onSelect,
 }: SampleRowProps) {
+  const rowStyle = laneColor
+    ? ({ '--sample-color': laneColor } as CSSProperties)
+    : undefined;
+
   return (
     // biome-ignore lint/a11y/useSemanticElements: row contains a nested play preview button
     <div
@@ -52,11 +67,18 @@ function SampleRow({
           onSelect(sample);
         }
       }}
+      style={rowStyle}
+      data-selected={isSelected ? 'true' : undefined}
+      data-lane-color={laneColor}
       title={`Open ${sample.name} in Sample Editor — s("${sample.id}")`}
       className={`flex cursor-pointer items-center justify-between gap-1.5 rounded-md border px-2 py-1.5 text-xs transition-colors ${
-        isSelected
-          ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
-          : 'border-zinc-800/80 bg-zinc-900/60 text-zinc-200 hover:border-zinc-700 hover:bg-zinc-800/70'
+        laneColor
+          ? isSelected
+            ? 'sample-row-active text-zinc-50'
+            : 'sample-row-active text-zinc-100'
+          : isSelected
+            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+            : 'border-zinc-800/80 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800/70 hover:text-zinc-200'
       }`}
     >
       <div className="flex min-w-0 items-center gap-1.5">
@@ -66,11 +88,14 @@ function SampleRow({
             e.stopPropagation();
             onTogglePlay(sample);
           }}
+          data-playing={isPlaying ? 'true' : undefined}
           title={isPlaying ? 'Stop preview' : `Preview ${sample.name}`}
-          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded ${
-            isPlaying
-              ? 'bg-emerald-500/25 text-emerald-300'
-              : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors ${
+            laneColor
+              ? 'sample-play-active'
+              : isPlaying
+                ? 'bg-emerald-500/25 text-emerald-300'
+                : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
           }`}
         >
           {isPlaying ? (
@@ -81,10 +106,21 @@ function SampleRow({
         </button>
         <span className="truncate font-medium">{sample.name}</span>
       </div>
-      {sample.version && sample.version > 1 && (
-        <span className="shrink-0 font-mono text-[10px] text-zinc-500">
-          v{sample.version}
-        </span>
+      {((sample.version && sample.version > 1) || laneColor) && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {sample.version && sample.version > 1 && (
+            <span className="font-mono text-[10px] text-zinc-500">
+              v{sample.version}
+            </span>
+          )}
+          {laneColor && (
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: laneColor }}
+            />
+          )}
+        </div>
       )}
     </div>
   );
@@ -94,6 +130,7 @@ function SampleRow({
 export function ProjectSidebar() {
   const { activeFile, localSamples, samplesRevision, handleOpenFile } =
     useStudio();
+  const timeline = useSyncExternalStore(subscribeTimeline, getTimelineSnapshot);
   const [tree, setTree] = useState<ProjectTreeResponse | null>(null);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [sharedExpanded, setSharedExpanded] = useState(false);
@@ -101,6 +138,19 @@ export function ProjectSidebar() {
   const [selectedSample, setSelectedSample] = useAtom(selectedSampleAtom);
   const [isResizing, setIsResizing] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const laneColorByName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const lane of timeline.lanes) {
+      map.set(lane.name, lane.color);
+    }
+    return map;
+  }, [timeline.lanes]);
+
+  const projectSampleIds = useMemo(
+    () => new Set((tree?.projectSamples ?? []).map((s) => s.id)),
+    [tree?.projectSamples],
+  );
 
   const reloadTree = useCallback(async () => {
     const data = await fetchProjectTree();
@@ -233,6 +283,7 @@ export function ProjectSidebar() {
                   selectedSample?.scope === 'project' &&
                   selectedSample.id === sample.id
                 }
+                laneColor={laneColorByName.get(sample.id)}
                 onTogglePlay={handleTogglePlay}
                 onSelect={setSelectedSample}
               />
@@ -270,6 +321,11 @@ export function ProjectSidebar() {
                   isSelected={
                     selectedSample?.scope === 'shared' &&
                     selectedSample.id === sample.id
+                  }
+                  laneColor={
+                    projectSampleIds.has(sample.id)
+                      ? undefined
+                      : laneColorByName.get(sample.id)
                   }
                   onTogglePlay={handleTogglePlay}
                   onSelect={setSelectedSample}

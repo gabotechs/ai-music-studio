@@ -32,7 +32,6 @@ export interface StudioEngineState {
   handleUnlock: () => Promise<void>;
   handleSave: (code: string) => Promise<void>;
   handleEvaluate: (code: string) => Promise<void>;
-  handleAudition: (code: string) => Promise<void>;
   handlePause: () => Promise<void>;
   handleResume: () => Promise<void>;
   handleStop: () => Promise<void>;
@@ -255,14 +254,6 @@ export function useStudioEngine(
     }
   }
 
-  /** Evaluates a temporary Strudel snippet without saving or modifying the active track. */
-  async function handleAudition(code: string) {
-    const result = await playPatch(code);
-    setAudioState(result.audioState);
-    setLocalSamples(result.localSamples);
-    setStatus('playing');
-  }
-
   async function handlePause() {
     const state = pausePlayback();
     setAudioState(state);
@@ -368,7 +359,6 @@ export function useStudioEngine(
     handleUnlock,
     handleSave,
     handleEvaluate,
-    handleAudition,
     handlePause,
     handleResume,
     handleStop,
