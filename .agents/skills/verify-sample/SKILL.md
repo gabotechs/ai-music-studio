@@ -6,7 +6,7 @@ description: Verify edited or recorded audio samples for adequate volume, audibi
 
 # Verify Sample
 
-**Always run this skill after processing or recording any `.wav` sample** (trimming, normalizing, filtering, pitching, or chopping) and **before committing it**. Never assume an `ffmpeg` command succeeded just because it exited with code `0` — aggressive filters like `silenceremove` can silently truncate a kick or erase a quiet hi-hat.
+**Always run this skill after generating (`musicgpt`), processing, or recording any `.wav` sample** (trimming, normalizing, filtering, pitching, or chopping) and **before committing it**. Never assume an `ffmpeg` or `musicgpt` command produced a ready-to-use sample just because it exited with code `0` — raw generations often clip at `0.0 dBFS` with extra tails, and aggressive filters like `silenceremove` can silently truncate a kick or erase a quiet hi-hat.
 
 > **Versioning & metadata:** See the **`sample-versioning`** skill (`.agents/skills/sample-versioning/SKILL.md`) for the source of truth on on-disk layout (`<id>.vN.wav` + `<id>.yaml`), metadata sidecars, and committing/amending/reverting sample revisions via the studio CLI. Always process edits into a temporary `.wav`, verify it with this skill, and only commit once it passes.
 

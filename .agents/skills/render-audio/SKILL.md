@@ -66,6 +66,7 @@ The command outputs JSON with the saved file path:
 
 Once rendered to `.wav`, you can:
 
-- **Verify volume, clipping, spectrum, and pitch** using the `verify-sample` skill (`verify.py`) or `ffmpeg`/`ffprobe`.
+- **Verify volume, clipping, spectrum, and pitch** using the `verify-sample` skill (`verify.py`) or `audio-analysis` (`analyze.py`).
+- **Get perceptual feedback or remix a stem** using the **`musicgpt`** skill — run `musicgpt ask /tmp/full-mix.wav "..."` for mix/instrument/mood critique, or feed a render into `musicgpt --audio` for audio-conditioned variations.
 - **Listen directly** if using an audio-capable model, or generate a spectrogram/pitch plot to inspect phrasing, timing, and frequency masking.
 - **Iterate**: adjust the melody, synth, filter (`lpf`), or gain, re-render the isolated part, and confirm the issue is fixed before merging it back into the full track.

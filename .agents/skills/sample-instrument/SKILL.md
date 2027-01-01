@@ -24,9 +24,9 @@ description: Rich analog Moog synth bass rooted at C2. Can be pitched across mel
 
 Include root pitch (for melodic/bass one-shots) or BPM (for loops) in `description` so agents can discover and calibrate samples without re-probing the audio.
 
-## 1. Extract One Silence-Bounded Note
+## 1. Acquire & Extract One Silence-Bounded Note
 
-Inspect the source RMS envelope (e.g., 10 ms windows) or `ffmpeg -af silencedetect` to find a single note with a clean attack and full decay into silence, then extract it with click-free fades and loudness normalization:
+If you don't have reference audio to sample from, you can generate a clean single monophonic note directly with the **`musicgpt`** skill (prompt for `"one single monophonic <instrument> note C3, pure fundamental pitch, short decay into silence, no chords"`). Otherwise, inspect the source RMS envelope (e.g., 10 ms windows) or `ffmpeg -af silencedetect` to find a single note with a clean attack and full decay into silence, then extract it with click-free fades and loudness normalization:
 
 ```sh
 ffmpeg -y -ss <start_sec> -t <dur_sec> -i projects/<song-slug>/reference/<source>.wav \

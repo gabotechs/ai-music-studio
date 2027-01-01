@@ -15,9 +15,9 @@ The studio server scans `projects/<song-slug>/samples/` before every `play`:
 - **Single file** (`projects/<song-slug>/samples/hit.wav`) -> `s("hit")`
 - **Folder bank** (`projects/<song-slug>/samples/vocal/00.wav`, `01.wav`, ...) -> `s("vocal:0 vocal:1 ...")`
 
-## 1. Fetch Reference Audio (Optional)
+## 1. Acquire Source Audio (Optional)
 
-Download a reference track (URL or YouTube search query) as WAV into `projects/<song-slug>/reference/`:
+Download a reference track (URL or YouTube search query) as WAV into `projects/<song-slug>/reference/` — or generate a custom loop, breakbeat, pad, or vocal phrase locally with the **`musicgpt`** skill:
 
 ```sh
 mkdir -p projects/<song-slug>/reference

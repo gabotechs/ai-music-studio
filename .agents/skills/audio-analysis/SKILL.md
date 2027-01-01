@@ -6,7 +6,7 @@ description: Analyze rendered Strudel tracks, isolated melodies, and reference a
 
 # Audio Analysis
 
-Use `.agents/skills/audio-analysis/analyze.py` together with the `render-audio` skill to inspect rendered `.wav` files and compare them accurately against reference audio.
+Use `.agents/skills/audio-analysis/analyze.py` together with the `render-audio` skill to inspect rendered `.wav` files and compare them accurately against reference audio. For perceptual/semantic questions (instrument identity, vibe, mix clarity, vocal transcription), pair this with the **`musicgpt`** skill (`musicgpt ask`).
 
 ---
 
