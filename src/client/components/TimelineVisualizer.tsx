@@ -5,7 +5,7 @@
  * the exact playback position at 60fps.
  */
 
-import { useAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import {
   Activity,
   ChevronDown,
@@ -14,18 +14,30 @@ import {
   Play,
   RotateCcw,
 } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import type { SampleInfo } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
 import { getPlaybackSnapshot, seekPlayback } from '../lib/strudel';
 import { computeTimelineWindow, formatTimelineSeconds } from '../lib/timeline';
 import { getTimelineSnapshot, subscribeTimeline } from '../lib/timelineStore';
-import { timelineHeightAtom, timelineVisibleAtom } from '../state/editorAtoms';
+import {
+  projectTreeAtom,
+  selectedSampleAtom,
+  timelineHeightAtom,
+  timelineVisibleAtom,
+} from '../state/editorAtoms';
 
 const VIEW_WINDOW_PRESETS = [8, 16, 32] as const;
 type ViewWindowOption = 'all' | (typeof VIEW_WINDOW_PRESETS)[number];
 
 const RULER_HEIGHT = 22;
-const GUTTER_WIDTH = 92;
+const GUTTER_WIDTH = 112;
 const MIN_LANE_HEIGHT = 28;
 const DEFAULT_TIMELINE_HEIGHT = 160;
 const MIN_TIMELINE_HEIGHT = 80;
@@ -64,6 +76,8 @@ export function TimelineVisualizer() {
   const { status, evaluateCurrent, handlePause, handleResume, handleStop } =
     useStudio();
   const timeline = useSyncExternalStore(subscribeTimeline, getTimelineSnapshot);
+  const projectTree = useAtomValue(projectTreeAtom);
+  const setSelectedSample = useSetAtom(selectedSampleAtom);
   const [visible, setVisible] = useAtom(timelineVisibleAtom);
   const [height, setHeight] = useAtom(timelineHeightAtom);
   const [isResizing, setIsResizing] = useState(false);
@@ -76,6 +90,23 @@ export function TimelineVisualizer() {
   const drawFrameRef = useRef<() => void>(() => {});
   const staticLayerRef = useRef<CachedStaticLayer | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+
+  const sampleById = useMemo(() => {
+    const map = new Map<string, SampleInfo>();
+    if (!projectTree) return map;
+    for (const sample of projectTree.sharedSamples) {
+      map.set(sample.id, sample);
+    }
+    for (const sample of projectTree.projectSamples) {
+      map.set(sample.id, sample);
+    }
+    return map;
+  }, [projectTree]);
+
+  const contentHeight = Math.max(
+    canvasSize.height > 0 ? canvasSize.height : height,
+    RULER_HEIGHT + timeline.lanes.length * MIN_LANE_HEIGHT,
+  );
 
   useEffect(() => {
     const el = containerRef.current;
@@ -137,10 +168,10 @@ export function TimelineVisualizer() {
         const beatWhole = Math.floor((loopPos % 1) * 4) + 1;
         readoutRef.current.textContent = `Cycle ${cycleWhole}.${beatWhole} / ${loopCycles}  ·  ${timeStr}  ·  ${bpm} BPM`;
       }
-      const width = container.clientWidth || viewportWidth;
-      const contentHeight = Math.max(
-        viewportHeight,
-        RULER_HEIGHT + lanes.length * MIN_LANE_HEIGHT,
+      const width = Math.max(
+        1,
+        canvas.clientWidth ||
+          (container.clientWidth || viewportWidth) - GUTTER_WIDTH,
       );
       const scrollTop = container.scrollTop;
 
@@ -155,15 +186,15 @@ export function TimelineVisualizer() {
         canvas.style.height = `${contentHeight}px`;
       }
 
-      const plotX = GUTTER_WIDTH;
-      const plotW = Math.max(1, width - GUTTER_WIDTH);
+      const plotX = 0;
+      const plotW = width;
       const plotY = RULER_HEIGHT;
       const plotH = Math.max(1, contentHeight - RULER_HEIGHT);
       viewBoundsRef.current = { viewStart, viewSpan, plotW };
       const subDivisions = viewSpan <= 8 ? 4 : viewSpan <= 16 ? 2 : 1;
       const totalSteps = Math.round(viewSpan * subDivisions);
 
-      // Rebuild cached static layer (background, lanes, grid, inactive events) only when inputs change.
+      // Rebuild cached static layer (background, grid, inactive events) only when inputs change.
       let staticLayer = staticLayerRef.current;
       if (
         !staticLayer ||
@@ -186,18 +217,6 @@ export function TimelineVisualizer() {
           // Background
           octx.fillStyle = '#09090b'; // zinc-950
           octx.fillRect(0, 0, width, contentHeight);
-
-          // Gutter background
-          octx.fillStyle = '#111114';
-          octx.fillRect(0, RULER_HEIGHT, GUTTER_WIDTH, plotH);
-
-          // Vertical gutter divider
-          octx.strokeStyle = '#27272a'; // zinc-800
-          octx.lineWidth = 1;
-          octx.beginPath();
-          octx.moveTo(GUTTER_WIDTH + 0.5, 0);
-          octx.lineTo(GUTTER_WIDTH + 0.5, contentHeight);
-          octx.stroke();
 
           // Vertical time grid lines
           for (let i = 0; i <= totalSteps; i++) {
@@ -243,23 +262,6 @@ export function TimelineVisualizer() {
                 octx.lineTo(width, Math.round(y) + 0.5);
                 octx.stroke();
               }
-
-              const centerY = y + laneH / 2;
-              octx.fillStyle = lane.color;
-              octx.beginPath();
-              octx.arc(12, centerY, 3, 0, Math.PI * 2);
-              octx.fill();
-
-              octx.fillStyle = '#d4d4d8'; // zinc-300
-              octx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-              octx.textAlign = 'left';
-              octx.textBaseline = 'middle';
-              const maxChars = 9;
-              const displayName =
-                lane.name.length > maxChars
-                  ? `${lane.name.slice(0, maxChars - 1)}…`
-                  : lane.name;
-              octx.fillText(displayName, 21, centerY);
             });
 
             const padY = Math.min(4, Math.max(1.5, laneH * 0.16));
@@ -385,17 +387,9 @@ export function TimelineVisualizer() {
       ctx.strokeStyle = '#27272a'; // zinc-800
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(0, scrollTop + RULER_HEIGHT + 0.5);
-      ctx.lineTo(width, scrollTop + RULER_HEIGHT + 0.5);
-      ctx.moveTo(GUTTER_WIDTH + 0.5, scrollTop);
-      ctx.lineTo(GUTTER_WIDTH + 0.5, scrollTop + RULER_HEIGHT);
+      ctx.moveTo(0, scrollTop + RULER_HEIGHT - 0.5);
+      ctx.lineTo(width, scrollTop + RULER_HEIGHT - 0.5);
       ctx.stroke();
-
-      ctx.fillStyle = '#71717a'; // zinc-500
-      ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left';
-      ctx.fillText('TRACK', 10, scrollTop + RULER_HEIGHT / 2);
 
       const pxPerCycle = plotW / viewSpan;
       const labelStep =
@@ -474,14 +468,14 @@ export function TimelineVisualizer() {
       container?.removeEventListener('scroll', handleScroll);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [visible, status, timeline, viewWindow, canvasSize]);
+  }, [visible, status, timeline, viewWindow, canvasSize, contentHeight]);
 
   function seekFromClientX(clientX: number) {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     const { viewStart, viewSpan, plotW } = viewBoundsRef.current;
-    const relX = clientX - rect.left - GUTTER_WIDTH;
+    const relX = clientX - rect.left;
     const ratio = Math.min(1, Math.max(0, relX / Math.max(1, plotW)));
     const targetCycle = viewStart + ratio * viewSpan;
     seekPlayback(targetCycle);
@@ -491,10 +485,7 @@ export function TimelineVisualizer() {
   }
 
   function handleCanvasPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    if (e.clientX - rect.left < GUTTER_WIDTH) return;
+    if (!canvasRef.current) return;
 
     e.preventDefault();
     seekFromClientX(e.clientX);
@@ -679,12 +670,64 @@ export function TimelineVisualizer() {
         <div
           ref={containerRef}
           style={{ height }}
-          className="w-full overflow-x-hidden overflow-y-auto"
+          className="flex w-full overflow-x-hidden overflow-y-auto bg-zinc-950"
         >
+          <div
+            style={{ width: GUTTER_WIDTH, height: contentHeight }}
+            className="flex shrink-0 flex-col border-r border-zinc-800 bg-[#111114]"
+          >
+            <div
+              style={{ height: RULER_HEIGHT }}
+              className="sticky top-0 z-10 flex shrink-0 items-center border-b border-zinc-800 bg-zinc-900 px-2.5 font-mono text-[10px] text-zinc-500"
+            >
+              TRACK
+            </div>
+            <div className="flex flex-1 flex-col">
+              {timeline.lanes.map((lane, idx) => {
+                const sample = sampleById.get(lane.name);
+                const rowClass = `flex w-full min-w-0 flex-1 items-center gap-1.5 overflow-hidden px-2.5 text-left font-mono text-[11px] ${
+                  idx > 0 ? 'border-t border-[#1f1f23]' : ''
+                }`;
+                if (sample) {
+                  return (
+                    <button
+                      key={lane.name}
+                      type="button"
+                      onClick={() => setSelectedSample(sample)}
+                      title={`Open ${sample.name} in Sample Editor`}
+                      className={`${rowClass} cursor-pointer text-zinc-300 transition-colors hover:bg-zinc-800/80 hover:text-zinc-50`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: lane.color }}
+                      />
+                      <span className="truncate">{lane.name}</span>
+                    </button>
+                  );
+                }
+                return (
+                  <div
+                    key={lane.name}
+                    title={lane.name}
+                    className={`${rowClass} cursor-default text-zinc-400`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: lane.color }}
+                    />
+                    <span className="truncate">{lane.name}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           <canvas
             ref={canvasRef}
             onPointerDown={handleCanvasPointerDown}
-            className="block w-full cursor-pointer"
+            className="block min-w-0 flex-1 cursor-pointer"
           />
         </div>
       )}
