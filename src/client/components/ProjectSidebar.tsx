@@ -23,11 +23,15 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { ProjectTreeResponse, SampleInfo } from '../../shared/protocol';
+import type { SampleInfo } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
 import { fetchProjectTree } from '../lib/api';
 import { getTimelineSnapshot, subscribeTimeline } from '../lib/timelineStore';
-import { selectedSampleAtom, sidebarWidthAtom } from '../state/editorAtoms';
+import {
+  projectTreeAtom,
+  selectedSampleAtom,
+  sidebarWidthAtom,
+} from '../state/editorAtoms';
 import { ProjectSelector } from './ProjectSelector';
 
 const DEFAULT_SIDEBAR_WIDTH = 256;
@@ -131,7 +135,7 @@ export function ProjectSidebar() {
   const { activeFile, localSamples, samplesRevision, handleOpenFile } =
     useStudio();
   const timeline = useSyncExternalStore(subscribeTimeline, getTimelineSnapshot);
-  const [tree, setTree] = useState<ProjectTreeResponse | null>(null);
+  const [tree, setTree] = useAtom(projectTreeAtom);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [sharedExpanded, setSharedExpanded] = useState(false);
   const [width, setWidth] = useAtom(sidebarWidthAtom);
@@ -155,7 +159,7 @@ export function ProjectSidebar() {
   const reloadTree = useCallback(async () => {
     const data = await fetchProjectTree();
     if (data) setTree(data);
-  }, []);
+  }, [setTree]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload project tree when active file or samples change
   useEffect(() => {
