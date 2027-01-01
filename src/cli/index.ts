@@ -8,17 +8,17 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Command } from 'commander';
-import type { StudioStatus } from '../shared/protocol.ts';
-import { findChrome } from './chrome.ts';
-import { getProjectsDir, getSamplesDir } from './paths.ts';
-import { createProject } from './projects.ts';
+import { findChrome } from '../backend/chrome.ts';
+import { getProjectsDir, getSamplesDir } from '../backend/paths.ts';
+import { createProject } from '../backend/projects.ts';
 import {
   amendSample,
   commitSample,
   deleteSample,
   initSample,
-} from './sampleStore.ts';
-import { createStudioServer } from './server.ts';
+} from '../backend/sampleStore.ts';
+import { createStudioServer } from '../backend/server.ts';
+import type { StudioStatus } from '../shared/protocol.ts';
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.STRUDEL_PORT || 4322);

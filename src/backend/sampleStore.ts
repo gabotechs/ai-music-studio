@@ -1,7 +1,7 @@
 /**
  * Single source of truth for versioned sample storage on disk.
- * Used by both the CLI (`src/server/cli.ts`) and the Hono studio server
- * (`src/server/server.ts`) so all sample creation, commits, amends, metadata
+ * Used by both the CLI (`src/cli/index.ts`) and the Hono studio backend
+ * (`src/backend/server.ts`) so all sample creation, commits, amends, metadata
  * updates, and deletions follow one consistent flat layout:
  *   `<id>.yaml` + `<id>.v1.wav`, `<id>.v2.wav`, ...
  */

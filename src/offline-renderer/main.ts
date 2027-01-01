@@ -1,9 +1,8 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import './index.css';
-import { App } from './App';
-import { fetchRenderJob, uploadRenderError, uploadRenderWav } from './lib/api';
-import { renderPatchOffline } from './lib/strudel';
+/**
+ * Entrypoint for the headless offline renderer page (`/offline-renderer/?renderId=<id>`).
+ */
+import { fetchRenderJob, uploadRenderError, uploadRenderWav } from './api';
+import { renderPatchOffline } from './render';
 
 const renderId = new URLSearchParams(window.location.search).get('renderId');
 
@@ -19,13 +18,4 @@ if (renderId) {
       await uploadRenderError(renderId, message);
     }
   })();
-} else {
-  const rootEl = document.getElementById('root');
-  if (rootEl) {
-    createRoot(rootEl).render(
-      <StrictMode>
-        <App />
-      </StrictMode>,
-    );
-  }
 }

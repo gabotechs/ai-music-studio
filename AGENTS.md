@@ -6,9 +6,10 @@ Guidance for AI agents working in the **ai-music-studio** repository.
 
 AI Music Studio is a local, Strudel-powered music studio combining:
 
-- A **Hono loopback server** (`src/server/server.ts`, default `http://127.0.0.1:4322`) that bridges the CLI, filesystem, sample library, and browser engine via HTTP JSON + Server-Sent Events (`GET /events`, `POST /ack`).
-- A **React + Vite studio UI** (`src/client/`) with Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`, `@strudel/web`, Tailwind CSS v4, Jotai state, waveform viewer, and sample editor/recorder).
-- A **CLI** (`src/server/cli.ts`) for scaffolding projects and controlling playback (`new`, `start`, `play`, `stop`, `status`).
+- A **Hono loopback backend** (`src/backend/server.ts`, default `http://127.0.0.1:4322`) that bridges the CLI, filesystem, sample library, and browser engine via HTTP JSON + Server-Sent Events (`GET /events`, `POST /ack`).
+- A **React + Vite studio frontend** (`src/frontend/`) with Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`, `@strudel/web`, Tailwind CSS v4, Jotai state, waveform viewer, and sample editor/recorder).
+- A standalone **offline renderer** (`src/offline-renderer/`) served at `/offline-renderer/` for fast, headless `OfflineAudioContext` WAV rendering without loading the studio UI.
+- A **CLI** (`src/cli/index.ts`) for scaffolding projects, rendering offline, managing sample versions, and controlling playback (`new`, `play`, `stop`, `status`, `render`, `sample`).
 - **Agent skills** (`.agents/skills/*/SKILL.md`) for Strudel composition, audio fetching/chopping/recording, and sample verification.
 
 ## Commands
@@ -20,7 +21,7 @@ npm run dev:server   # Hono API server only (127.0.0.1:4322)
 npm run dev:ui       # Vite dev server only (127.0.0.1:5173, proxies API to :4322)
 
 # Build & Typecheck
-npm run build        # Builds client bundle into dist/
+npm run build        # Builds frontend, offline-renderer, backend, CLI, and shared into dist/
 npx tsc --noEmit     # Typecheck all TypeScript files
 
 # Tests (Node built-in test runner via tsx)
@@ -39,38 +40,48 @@ npm run studio:status
 
 ```
 src/
-├── client/
-│   ├── components/   # React UI (TrackEditor, SampleEditor, WaveformViewer, etc.)
-│   ├── context/      # StudioContext
-│   ├── hooks/        # useStudioEngine, useAudioRecorder, useSaveShortcut
-│   ├── lib/          # strudel.ts, api.ts, diagnostics.ts, wav.ts
-│   └── state/        # Jotai atoms (editorAtoms.ts)
-├── server/
+├── backend/
 │   ├── server.ts     # Hono loopback server, SSE /events, sample & file endpoints
-│   ├── cli.ts        # Commander CLI + Chrome launcher
 │   ├── dev.ts        # Dev server entry point
+│   ├── chrome.ts     # Chrome/Chromium binary locator
 │   ├── paths.ts      # OS-aware studio home/projects/samples path resolution
 │   ├── projects.ts   # Project scaffolding and listing
 │   └── sampleStore.ts# Sample metadata (.yaml) and flat version history (<id>.vN.wav)
+├── cli/
+│   └── index.ts      # Commander CLI + Chrome launcher
+├── frontend/
+│   ├── index.html    # Studio UI HTML entry
+│   ├── components/   # React UI (TrackEditor, SampleEditor, WaveformViewer, etc.)
+│   ├── context/      # StudioContext
+│   ├── hooks/        # useStudioEngine, useAudioRecorder, useSaveShortcut
+│   ├── lib/          # strudel.ts, api.ts, diagnostics.ts, timeline.ts
+│   └── state/        # Jotai atoms (editorAtoms.ts)
+├── offline-renderer/
+│   ├── index.html    # Standalone headless renderer HTML entry
+│   ├── main.ts       # Fetches render job, renders offline, uploads WAV/error
+│   ├── api.ts        # Render job HTTP helpers
+│   └── render.ts     # OfflineAudioContext + superdough WAV renderer
 └── shared/
     ├── protocol.ts       # Shared HTTP/SSE TypeScript interfaces
-    └── sampleMetadata.ts # YAML sidecar parser/serializer
+    ├── sampleMetadata.ts # YAML sidecar parser/serializer
+    ├── wav.ts            # Pure PCM-to-WAV encoder & mono downmixer
+    └── types/            # Shared ambient module declarations (strudel-web.d.ts)
 scripts/
-└── dev.ts            # Unified dev runner (server + Vite + Chrome)
+└── dev.ts            # Unified dev runner (backend + Vite + Chrome)
 samples/              # Built-in shared audio samples (.wav + .yaml sidecars)
-.agents/skills/               # AI agent skills (SKILL.md + helper scripts)
+.agents/skills/       # AI agent skills (SKILL.md + helper scripts)
 ```
 
 ## Data & Sample Paths
 
-User projects and user-level shared samples are stored **outside** the repository (see `src/server/paths.ts`):
+User projects and user-level shared samples are stored **outside** the repository (see `src/backend/paths.ts`):
 
 - Override with `AI_MUSIC_STUDIO_HOME`
 - macOS / default Linux: `~/.ai-music-studio/{projects,samples}`
 - Linux with XDG: `$XDG_DATA_HOME/ai-music-studio/{projects,samples}`
 - Windows: `%APPDATA%\ai-music-studio\{projects,samples}`
 
-Sample resolution merges built-in `samples/`, user shared samples, and active project `samples/` (project-local overrides shared). Each sample can have a `.yaml` sidecar (`name`, `description`, `version`, `versions`) and versioned `.wav` files managed by `src/server/sampleStore.ts`.
+Sample resolution merges built-in `samples/`, user shared samples, and active project `samples/` (project-local overrides shared). Each sample can have a `.yaml` sidecar (`name`, `description`, `version`, `versions`) and versioned `.wav` files managed by `src/backend/sampleStore.ts`.
 
 ## Skills
 
@@ -94,7 +105,7 @@ Read the relevant skill before performing music production, sampling, or Strudel
 
 - **Module system & TypeScript:** Pure ESM (`"type": "module"`), `strict: true`, `moduleResolution: "bundler"`. Keep shared request/response and SSE types in `src/shared/protocol.ts`.
 - **Server:** Loopback-only (`127.0.0.1`, port `STRUDEL_PORT` or `4322`). Keep filesystem access restricted to allowed workspace/studio directories. The server automatically watches the active `.strudel` file (`watchActiveFile`) and pushes saved edits to the browser over SSE (~150ms)—do **not** run `play` or `curl POST /play` to reload an already-active track.
-- **Client:** React 19, Tailwind CSS v4, Jotai for editor state, Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`) for `.strudel` editing. Do not bypass `src/client/lib/api.ts` for server calls.
+- **Frontend:** React 19, Tailwind CSS v4, Jotai for editor state, Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`) for `.strudel` editing. Do not bypass `src/frontend/lib/api.ts` for server calls.
 - **Prefer open-source tooling:** Always prefer established, well-maintained open-source libraries and built-in platform capabilities over hand-rolling custom implementations (e.g., tokenizers, parsers, themes, or language services). Only write custom code when no suitable open-source solution exists or when thin glue is needed to integrate one.
 - **Testing:** Use `node:test` and `node:assert/strict` (run with `tsx --test`). Always run `npm test` and `npx tsc --noEmit` after making code changes.
 - **CLI:**: Contributions to the CLI should not be exposed through the main

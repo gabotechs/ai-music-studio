@@ -17,7 +17,7 @@ Render any `.strudel` track or isolated snippet (melody, bassline, drums) to a `
 ## Usage
 
 ```sh
-npx tsx src/server/cli.ts render [path] [--code <strudel>] [--duration <seconds>] [--out <file>]
+npx tsx src/cli/index.ts render [path] [--code <strudel>] [--duration <seconds>] [--out <file>]
 ```
 
 ### Common Workflows
@@ -25,20 +25,20 @@ npx tsx src/server/cli.ts render [path] [--code <strudel>] [--duration <seconds>
 1. **Isolate and render just a melody:**
 
    ```sh
-   npx tsx src/server/cli.ts render --code 'setcps(0.5); note("c4 e4 g4 b4").s("sawtooth").lpf(1200)' --duration 4 --out /tmp/melody.wav
+   npx tsx src/cli/index.ts render --code 'setcps(0.5); note("c4 e4 g4 b4").s("sawtooth").lpf(1200)' --duration 4 --out /tmp/melody.wav
    ```
 
 2. **Render an isolated snippet using a project's local samples:**
    Pass the project name or track path alongside `--code` so project-local samples in `<project>/samples/` are loaded:
 
    ```sh
-   npx tsx src/server/cli.ts render my-song --code 'note("c4 e4 g4").s("my-synth")' --duration 4
+   npx tsx src/cli/index.ts render my-song --code 'note("c4 e4 g4").s("my-synth")' --duration 4
    ```
 
 3. **Render a full track file:**
 
    ```sh
-   npx tsx src/server/cli.ts render my-song --duration 8 --out /tmp/full-mix.wav
+   npx tsx src/cli/index.ts render my-song --duration 8 --out /tmp/full-mix.wav
    ```
 
 ### Options
