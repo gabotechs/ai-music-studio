@@ -94,5 +94,6 @@ Output JSON:
 
 ## Using Renders Properly
 
+- Run `ai-music-studio check <project> --bars 1-72` first for fast (<0.5s) pure-Node syntax, transpiler, sample-ID, and silent-bar verification before booting headless Chrome.
 - Use `metrics.silent` and `metrics.clipping` as quick **technical sanity checks** (e.g., confirm the patch didn't render silence or clip at `0 dBFS`, and `activeLanes` shows the expected instruments fired).
 - **Let the human judge the sound:** do not try to self-grade mix quality or musical feel from numbers. Save your edits, let the human listen in the Studio UI (or play the rendered `.wav`), and iterate quickly based on their feedback.

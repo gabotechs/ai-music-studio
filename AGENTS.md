@@ -9,7 +9,7 @@ AI Music Studio is a local, Strudel-powered music studio combining:
 - A **Hono loopback backend** (`src/backend/server.ts`, default `http://127.0.0.1:4322`) that bridges the CLI, filesystem, sample library, and browser engine via HTTP JSON + Server-Sent Events (`GET /events`, `POST /ack`).
 - A **React + Vite studio frontend** (`src/frontend/`) with Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`, `@strudel/web`, Tailwind CSS v4, Jotai state, waveform viewer, and sample editor/recorder).
 - A standalone **offline renderer** (`src/offline-renderer/`) served at `/offline-renderer/` for fast, headless `OfflineAudioContext` WAV rendering without loading the studio UI.
-- A **CLI** (`src/cli/index.ts`) for scaffolding projects, rendering offline, inspecting MIDI/WAV files, managing sample versions, and controlling playback (`new`, `play`, `stop`, `status`, `render`, `sample`, `midi`, `wav`).
+- A **CLI** (`src/cli/index.ts`) for scaffolding projects, fast pure-Node track checks, rendering offline, inspecting MIDI/WAV files, managing sample versions, and controlling playback (`new`, `play`, `stop`, `status`, `check`, `render`, `sample`, `midi`, `wav`).
 - **Agent skills** (`.agents/skills/*/SKILL.md`) for Strudel composition, audio fetching/chopping/recording, and sample verification.
 
 ## Commands
