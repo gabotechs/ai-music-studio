@@ -147,9 +147,9 @@ function StudioWorkspace() {
           {selectedSample && (
             <div className="min-h-0 flex-1">
               <SampleEditor
+                key={`${selectedSample.scope}:${selectedSample.id}`}
                 sample={selectedSample}
                 onClose={() => setSelectedSample(null)}
-                onSampleUpdated={setSelectedSample}
               />
             </div>
           )}

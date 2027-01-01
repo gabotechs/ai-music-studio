@@ -27,6 +27,7 @@ import {
 import type { SampleInfo } from '../../../@common/protocol';
 import {
   gitRevisionAtom,
+  projectTreeAtom,
   samplesRevisionAtom,
   selectedSampleAtom,
 } from '../../@common/atoms';
@@ -36,7 +37,6 @@ import {
   subscribeTimeline,
 } from '../../studio-engine/timelineStore';
 import { fetchProjectTree } from '../@common/api';
-import { projectTreeAtom } from '../@common/atoms';
 import { ProjectSelector } from './ProjectSelector';
 
 const DEFAULT_SIDEBAR_WIDTH = 256;
@@ -181,20 +181,7 @@ export function ProjectSidebar() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload project tree when active file, samples, or git state change
   useEffect(() => {
     void reloadTree();
-  }, [
-    activeFile,
-    localSamples,
-    samplesRevision,
-    gitRevision,
-    selectedSample,
-    reloadTree,
-  ]);
-
-  useEffect(() => {
-    if (tree && selectedSample?.scope === 'project' && !tree.projectName) {
-      setSelectedSample(null);
-    }
-  }, [tree, selectedSample, setSelectedSample]);
+  }, [activeFile, localSamples, samplesRevision, gitRevision, reloadTree]);
 
   useEffect(() => {
     return () => {

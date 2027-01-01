@@ -42,12 +42,10 @@ export function SampleMetadataForm({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset form state when switching samples
   useEffect(() => {
     setName(sample.name);
     setDescription(sample.description);
-    setSaved(false);
-  }, [sample.id, sample.scope, sample.name, sample.description]);
+  }, [sample.name, sample.description]);
 
   async function handleSave() {
     setSaving(true);

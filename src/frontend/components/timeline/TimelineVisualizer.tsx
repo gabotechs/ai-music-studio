@@ -14,14 +14,13 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { SampleInfo } from '../../../@common/protocol';
-import { selectedSampleAtom } from '../../@common/atoms';
+import { projectTreeAtom, selectedSampleAtom } from '../../@common/atoms';
 import { useStudio } from '../../studio-engine/StudioContext';
 import { getPlaybackSnapshot, seekPlayback } from '../../studio-engine/strudel';
 import {
   getTimelineSnapshot,
   subscribeTimeline,
 } from '../../studio-engine/timelineStore';
-import { projectTreeAtom } from '../@common/atoms';
 import {
   DEFAULT_TIMELINE_HEIGHT,
   MAX_TIMELINE_HEIGHT,
