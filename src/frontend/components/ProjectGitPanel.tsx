@@ -24,22 +24,75 @@ import {
   useState,
 } from 'react';
 import type {
+  ErrorResponse,
+  GitCheckoutRequest,
+  GitCheckoutResponse,
   GitCommitEntry,
+  GitDiffResponse,
   GitFileChangeStatus,
-} from '../../shared/protocol';
-import { useStudio } from '../context/StudioContext';
+} from '../../@common/protocol';
+import { fetchGitFileContent } from '../@common/api';
 import {
-  checkoutProjectRef,
+  gitRevisionAtom,
+  projectGitStatusAtom,
+  samplesRevisionAtom,
+} from '../@common/atoms';
+import { useStudio } from '../studio-engine/StudioContext';
+import {
   commitProjectChanges,
-  fetchGitFileContent,
-  fetchProjectGitDiff,
   fetchProjectGitHistory,
   restoreProjectFiles,
-} from '../lib/api';
-import {
-  commitPromptRequestAtom,
-  projectGitStatusAtom,
-} from '../state/editorAtoms';
+} from './@common/api';
+import { commitPromptRequestAtom } from './@common/atoms';
+
+/** Fetches a unified Git diff for working-tree changes or a specific commit via `GET /git/diff`. */
+async function fetchProjectGitDiff(opts?: {
+  paths?: string[];
+  ref?: string;
+}): Promise<GitDiffResponse> {
+  const params = new URLSearchParams();
+  for (const p of opts?.paths ?? []) {
+    params.append('path', p);
+  }
+  if (opts?.ref) {
+    params.set('ref', opts.ref);
+  }
+  const qs = params.toString();
+  const res = await fetch(`/git/diff${qs ? `?${qs}` : ''}`, {
+    cache: 'no-store',
+  });
+  const data = (await res.json().catch(() => null)) as
+    | GitDiffResponse
+    | ErrorResponse
+    | null;
+  if (!res.ok || !data?.ok) {
+    throw new Error(data && !data.ok ? data.error : 'Failed to load git diff');
+  }
+  return data;
+}
+
+/** Checks out a commit SHA or branch (`main`) for the active project via `POST /git/checkout`. */
+async function checkoutProjectRef(
+  body: GitCheckoutRequest,
+): Promise<GitCheckoutResponse> {
+  const res = await fetch('/git/checkout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => null)) as
+    | GitCheckoutResponse
+    | ErrorResponse
+    | null;
+  if (!res.ok || !data?.ok) {
+    const err = new Error(
+      data && !data.ok ? data.error : 'Failed to checkout commit',
+    ) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
 
 export interface ProjectGitPanelProps {
   onClose: () => void;
@@ -86,14 +139,14 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
   const {
     activeFile,
     dirty,
-    gitRevision,
-    samplesRevision,
     editorRef,
     handleApplyTrackCode,
     handleRefreshSamples,
     markTrackSaved,
-    notifyGitChanged,
   } = useStudio();
+  const [gitRevision, setGitRevision] = useAtom(gitRevisionAtom);
+  const samplesRevision = useAtomValue(samplesRevisionAtom);
+  const notifyGitChanged = () => setGitRevision((n) => n + 1);
   const [gitStatus, setGitStatus] = useAtom(projectGitStatusAtom);
   const commitPromptRequest = useAtomValue(commitPromptRequestAtom);
 

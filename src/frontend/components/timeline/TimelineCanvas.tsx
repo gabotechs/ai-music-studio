@@ -5,15 +5,17 @@
  * seeking/scrubbing, and click-to-code event navigation.
  */
 import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
-import type { MixerSnapshot } from '../../lib/mixerStore';
-import { getPlaybackSnapshot, seekPlayback } from '../../lib/strudel';
+import { getPlaybackSnapshot, seekPlayback } from '../../studio-engine/strudel';
+import type { TimelineSourceLocation } from '../../studio-engine/timeline';
+import type { TimelineSnapshot } from '../../studio-engine/timelineStore';
+import { GUTTER_WIDTH, RULER_HEIGHT, type ViewWindowOption } from './constants';
+import type { FileMixerState } from './mixerStore';
 import {
   computeTimelineWindow,
   findTimelineEventAtPoint,
   formatTimelineSeconds,
   pickTimelineEventLocation,
-  type TimelineSourceLocation,
-} from '../../lib/timeline';
+} from './timelineHelpers';
 import {
   clampTimelineViewStart,
   computeVisibleTimelineRange,
@@ -21,14 +23,12 @@ import {
   drawStaticTimelineLayer,
   drawTimelineRulerAndPlayhead,
   getEffectiveViewWindow,
-} from '../../lib/timelineRenderer';
-import type { TimelineSnapshot } from '../../lib/timelineStore';
-import { GUTTER_WIDTH, RULER_HEIGHT, type ViewWindowOption } from './constants';
+} from './timelineRenderer';
 
 interface CachedStaticLayer {
   canvas: HTMLCanvasElement;
   code: string;
-  mixerKey: string;
+  mixer: FileMixerState;
   viewStart: number;
   viewEnd: number;
   width: number;
@@ -38,7 +38,7 @@ interface CachedStaticLayer {
 
 export interface TimelineCanvasProps {
   timeline: TimelineSnapshot;
-  mixer: MixerSnapshot;
+  mixer: FileMixerState;
   isPlaying: boolean;
   viewWindow: ViewWindowOption;
   manualViewStart: number | null;
@@ -178,7 +178,7 @@ export function TimelineCanvas({
       if (
         !staticLayer ||
         staticLayer.code !== code ||
-        staticLayer.mixerKey !== mixer.versionKey ||
+        staticLayer.mixer !== mixer ||
         staticLayer.viewStart !== viewStart ||
         staticLayer.viewEnd !== viewEnd ||
         staticLayer.width !== width ||
@@ -210,7 +210,7 @@ export function TimelineCanvas({
         staticLayer = {
           canvas: offscreen,
           code,
-          mixerKey: mixer.versionKey,
+          mixer,
           viewStart,
           viewEnd,
           width,

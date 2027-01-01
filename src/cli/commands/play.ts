@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { getChromePath } from 'chrome-launcher';
 import type { Command } from 'commander';
-import { findChrome } from '../../backend/chrome.ts';
+import type { StudioStatus } from '../../@common/protocol.ts';
 import { createStudioServer } from '../../backend/server.ts';
-import type { StudioStatus } from '../../shared/protocol.ts';
-import { BASE_URL, HOST, PORT, resolveTrackPath } from '../config.ts';
+import { BASE_URL, HOST, PORT, resolveTrackPath } from '../@common/config.ts';
 
 async function waitForConnection(timeoutMs = 15000): Promise<StudioStatus> {
   const deadline = Date.now() + timeoutMs;
@@ -22,7 +22,7 @@ async function waitForConnection(timeoutMs = 15000): Promise<StudioStatus> {
 
 async function cmdPlay(file: string): Promise<void> {
   const absPath = await resolveTrackPath(file);
-  const chromePath = await findChrome();
+  const chromePath = getChromePath();
   const profileDir = path.join(os.tmpdir(), 'ai-music-studio-chrome-profile');
   let chrome: ReturnType<typeof spawn> | null = null;
   let shuttingDown = false;

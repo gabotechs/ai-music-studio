@@ -4,30 +4,60 @@
  * engine state and actions via `useStudio()`.
  */
 import { useAtom, useAtomValue } from 'jotai';
-import { useEffect, useState } from 'react';
-import { ProjectGitPanel } from './components/ProjectGitPanel';
-import { ProjectSidebar } from './components/ProjectSidebar';
-import { SampleEditor } from './components/SampleEditor';
-import { StudioHeader } from './components/StudioHeader';
-import { TimelineVisualizer } from './components/TimelineVisualizer';
-import { TrackEditor } from './components/TrackEditor';
-import { StudioProvider, useStudio } from './context/StudioContext';
-import { useSaveShortcut } from './hooks/useSaveShortcut';
-import { fetchGitFileContent, fetchProjectGitStatus } from './lib/api';
+import { useEffect, useRef, useState } from 'react';
+import type { ProjectGitStatusResponse } from '../@common/protocol';
+import { fetchGitFileContent } from './@common/api';
 import {
   gitPanelOpenAtom,
+  gitRevisionAtom,
   projectGitStatusAtom,
+  samplesRevisionAtom,
   selectedSampleAtom,
   vimModeAtom,
-} from './state/editorAtoms';
+} from './@common/atoms';
+import {
+  ProjectGitPanel,
+  ProjectSidebar,
+  SampleEditor,
+  StudioHeader,
+  TimelineVisualizer,
+  TrackEditor,
+} from './components';
+import { StudioProvider, useStudio } from './studio-engine/StudioContext';
+
+/** Invokes `onSave` when the user presses `Cmd+S` or `Ctrl+S` anywhere in the window. */
+function useSaveShortcut(onSave: () => void): void {
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        onSaveRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+}
+
+/** Fetches Git status for the active project via `GET /git/status`. */
+async function fetchProjectGitStatus(): Promise<ProjectGitStatusResponse | null> {
+  try {
+    const res = await fetch('/git/status', { cache: 'no-store' });
+    if (!res.ok) return null;
+    return (await res.json()) as ProjectGitStatusResponse;
+  } catch {
+    return null;
+  }
+}
 
 function StudioWorkspace() {
   const {
     status,
     activeFile,
     localSamples,
-    samplesRevision,
-    gitRevision,
     editorRef,
     saveCurrent,
     handleEditorChange,
@@ -35,6 +65,8 @@ function StudioWorkspace() {
     handleEvaluate,
     handleStop,
   } = useStudio();
+  const samplesRevision = useAtomValue(samplesRevisionAtom);
+  const gitRevision = useAtomValue(gitRevisionAtom);
   const vimMode = useAtomValue(vimModeAtom);
   const [selectedSample, setSelectedSample] = useAtom(selectedSampleAtom);
   const [gitPanelOpen, setGitPanelOpen] = useAtom(gitPanelOpenAtom);

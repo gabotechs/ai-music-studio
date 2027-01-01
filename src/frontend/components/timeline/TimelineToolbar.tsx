@@ -15,8 +15,8 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import type { RefObject } from 'react';
-import { formatVisibleBarRange } from '../../lib/timelineRenderer';
 import { VIEW_WINDOW_PRESETS, type ViewWindowOption } from './constants';
+import { formatVisibleBarRange } from './timelineRenderer';
 
 export interface TimelineToolbarProps {
   visible: boolean;

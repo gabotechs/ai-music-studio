@@ -2,7 +2,7 @@
  * HTTP helpers used by the headless offline renderer to fetch jobs and report
  * rendered WAV bytes or errors back to the studio backend.
  */
-import type { RenderJob, RenderMeta } from '../shared/protocol';
+import type { RenderJob, RenderMeta } from '../@common/protocol';
 
 /** Fetches a headless render job from `GET /render/:id/job`. */
 export async function fetchRenderJob(id: string): Promise<RenderJob> {

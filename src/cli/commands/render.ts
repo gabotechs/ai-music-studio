@@ -3,18 +3,18 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Command } from 'commander';
 import {
-  parseBarRange,
-  parseRenderMetaHeader,
-  parseStemList,
-} from '../../backend/renderOptions.ts';
-import { createStudioServer } from '../../backend/server.ts';
-import {
   type BarRange,
   MAX_PREROLL_BARS,
   type RenderMeta,
   type RenderRequest,
-} from '../../shared/protocol.ts';
-import { BASE_URL, HOST, resolveTrackPath } from '../config.ts';
+} from '../../@common/protocol.ts';
+import {
+  parseRenderMetaHeader,
+  parseStemList,
+} from '../../@common/renderOptions.ts';
+import { createStudioServer } from '../../backend/server.ts';
+import { parseBarRange } from '../@common/barRange.ts';
+import { BASE_URL, HOST, resolveTrackPath } from '../@common/config.ts';
 
 const collectOption = (value: string, previous: string[]): string[] => [
   ...previous,

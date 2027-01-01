@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { SampleInfo } from '../../../shared/protocol';
+import type { SampleInfo } from '../../../@common/protocol';
 import { TimelineTrackColumn } from './TimelineTrackColumn';
 
 const kickSample: SampleInfo = {
