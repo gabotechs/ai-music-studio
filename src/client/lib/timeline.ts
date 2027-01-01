@@ -136,6 +136,15 @@ const VERIFY_WINDOW_CYCLES = 16;
 export const TIMELINE_DETECT_TOTAL_CYCLES =
   MAX_DETECT_CYCLES + VERIFY_WINDOW_CYCLES;
 
+function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+  if (a.size === 0 && b.size === 0) return 1;
+  let inter = 0;
+  for (const item of a) {
+    if (b.has(item)) inter++;
+  }
+  return inter / (a.size + b.size - inter);
+}
+
 /**
  * Detects the smallest repeating loop length (in cycles, up to 128) from an
  * already-extracted array of events covering `[0, totalCycles)`.
@@ -182,34 +191,32 @@ export function detectLoopLengthFromEvents(
     }
   }
 
-  // Pass 2: structural active-lane match (handles long arrangements whose total length
-  // is not divisible by an inner pattern's period, or tracks with `.sometimesBy()` / `rand`).
-  const laneSetSigs = laneSets.map((s) => Array.from(s).sort().join(','));
+  // Pass 2: fuzzy structural match (handles phase-shifted inner loops, sparse
+  // accents like crashes/chimes, or tracks with `.sometimesBy()` / `rand`).
+  const eventSets = buckets.map((b) => new Set(b));
   let bestPeriod = -1;
-  let bestRatio = 0;
+  let bestScore = 0;
   for (let period = 1; period <= MAX_DETECT_CYCLES; period++) {
     const comparisons = totalCycles - period;
     if (comparisons < Math.min(period, VERIFY_WINDOW_CYCLES)) continue;
-    let matches = 0;
+    let allLanesMatch = true;
+    let scoreSum = 0;
     for (let i = 0; i < comparisons; i++) {
-      if (laneSetSigs[i] === laneSetSigs[i + period]) {
-        matches++;
-      }
+      const laneSim = jaccard(laneSets[i], laneSets[i + period]);
+      if (laneSim < 1) allLanesMatch = false;
+      scoreSum += (laneSim + jaccard(eventSets[i], eventSets[i + period])) / 2;
     }
-    const ratio = matches / comparisons;
-    if (ratio === 1) {
+    if (allLanesMatch) {
       return period;
     }
-    if (ratio > bestRatio + 1e-6) {
-      bestRatio = ratio;
+    const score = scoreSum / comparisons;
+    if (score > bestScore + 1e-6) {
+      bestScore = score;
       bestPeriod = period;
     }
   }
-  if (bestPeriod > 0 && bestRatio >= 0.9) {
-    return bestPeriod;
-  }
 
-  return fallback;
+  return bestPeriod > 0 && bestScore >= 0.8 ? bestPeriod : fallback;
 }
 
 /**

@@ -158,6 +158,34 @@ describe('detectLoopLength', () => {
       return haps;
     };
     assert.equal(detectLoopLength(arrangeWithPhaseShift), 68);
+
+    // 80-bar arrangement where a sparse accent lane (e.g. crash/chime) phase-shifts
+    // across >10% of verification bars while all core section lanes repeat every 80 bars
+    const arrangeWithSparsePhaseShiftedAccent = (begin: number, end: number) => {
+      const haps: StrudelHap[] = [];
+      for (let c = Math.floor(begin); c < Math.ceil(end); c++) {
+        const barInSong = c % 80;
+        haps.push(makeHap(c, c + 0.5, { s: 'kick-club' }));
+        haps.push(makeHap(c, c + 0.5, { s: 'bass', note: `b${c % 4}` }));
+        if (barInSong < 16) {
+          haps.push(makeHap(c, c + 0.5, { s: 'lead', note: `l${barInSong}` }));
+        } else if (barInSong < 40) {
+          haps.push(makeHap(c, c + 0.5, { s: 'stabs', note: `s${barInSong}` }));
+        } else if (barInSong < 64) {
+          haps.push(makeHap(c, c + 0.5, { s: 'marimba', note: `m${barInSong}` }));
+          haps.push(makeHap(c, c + 0.5, { s: 'flute', note: `f${barInSong}` }));
+        } else {
+          haps.push(makeHap(c, c + 0.5, { s: 'lead', note: `l${barInSong}` }));
+          haps.push(makeHap(c, c + 0.5, { s: 'arp', note: `a${barInSong}` }));
+        }
+        // Sparse accent whose phase (mod 6) does not divide 80 -> mismatches on ~1/3 of bars
+        if (c % 6 === 0) {
+          haps.push(makeHap(c, c + 0.5, { s: 'crash-classic' }));
+        }
+      }
+      return haps;
+    };
+    assert.equal(detectLoopLength(arrangeWithSparsePhaseShiftedAccent), 80);
   });
 
   it('falls back when pattern never repeats', () => {
