@@ -1,22 +1,122 @@
 ---
 
 name: setup-strudel
-description: Set up and verify local Strudel playback for AI Music Studio. Use when bootstrapping a workstation, diagnosing silent playback, opening a .strudel track manually, or choosing the local runtime for interface-free live playback.
+description: Check required system tools, start or connect to the AI Music Studio server (standard or repo dev mode), verify live Strudel playback status, and diagnose connection or silence issues. Use at the start of a studio session, when launching or inspecting the server process, or when tools/playback are broken.
 ---
 
-# Set up Strudel
+# Studio Server & Environment Setup
 
-1. Check the playback host for Node.js, Git, pnpm, a Chromium browser, and a working audio output. Run `node --version`, `git --version`, and `pnpm --version`. Use the Node and pnpm versions declared by the chosen upstream checkout.
-2. Read [local playback](references/local-playback.md) for the upstream setup and runtime choices. Use the upstream REPL as the reference when diagnosing a new host.
-3. Open [smoke.strudel](assets/smoke.strudel) as text. Paste its contents into the local REPL, start playback, and check for a repeating four-note phrase. Stop playback and check that it falls silent. This patch uses a synthesized sine wave and requires no sound samples.
-4. Report four facts independently: whether dependencies installed, whether the patch evaluated, whether sound reached the playback host's output, and whether unattended playback was verified. For silence, check browser audio activation, tab mute and OS output routing before investigating sample URLs.
-5. Keep tracks as plain-text `.strudel` files containing REPL-ready source. To audition a track by hand, open the file in an editor and paste its source into the upstream REPL. Evaluate only trusted track code.
+Workflow for verifying required workstation tools and managing the AI Music Studio server process across standard and development sessions.
 
-## Skill boundaries
+## 1. Check Expected System Tools
 
-- **Setup and playback** owns environment checks, audio initialization, start/stop, and diagnosis.
-- **Composition** owns musical intent expressed as rhythm, meter, harmony, melody, and instrumentation.
-- **Arrangement** owns sections and transitions across cycles, including what changes at the next phrase boundary.
-- **Live operation** owns the active track revision, validation before applying edits, and restoring the previous playable revision when an update fails.
+Run one quick check to see what is installed on `PATH`:
 
-To hand off a composition, pass the track path, BPM, beats per cycle, and the intended transition boundary. Strudel measures tempo in cycles. When one cycle is a four-beat bar, 120 BPM is 30 cycles per minute.
+```sh
+for cmd in node npm git ffmpeg ffprobe yt-dlp musicgpt ai-music-studio; do
+  printf "%-16s %s\n" "$cmd" "$(command -v "$cmd" || echo MISSING)"
+done
+```
+
+Also verify a Chromium browser (Google Chrome or Chromium) is available for the studio window and offline rendering.
+
+### Tool requirements & installation
+
+Only block on tools needed for the current task (e.g., pure synthesis tracks do not need `yt-dlp` or `musicgpt`). When a needed tool is missing, guide the user or install with the appropriate package manager:
+
+| Tool                      | Required for                                             | Install (macOS / Linux / Windows)                                                                                                 |
+| ------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **Node.js 20+** & **npm** | Studio CLI & server                                      | macOS: `brew install node` (or `nvm`/`fnm`) · Linux: `nvm`/`fnm` or distro package · Windows: `winget install OpenJS.NodeJS.LTS`  |
+| **Git**                   | Project & sample versioning                              | macOS: `xcode-select --install` or `brew install git` · Linux: `sudo apt install git` · Windows: `winget install Git.Git`         |
+| **Chrome / Chromium**     | Studio UI window & offline rendering                     | macOS: `brew install --cask google-chrome` · Linux: `sudo apt install chromium-browser` · Windows: `winget install Google.Chrome` |
+| **`ai-music-studio`**     | Studio CLI (standard mode)                               | `npm install -g ai-music-studio` _(not needed when running from the source repo)_                                                 |
+| **`ffmpeg` & `ffprobe`**  | Sampling, chopping, pitch calibration, format conversion | macOS: `brew install ffmpeg` · Linux: `sudo apt install ffmpeg` · Windows: `winget install Gyan.FFmpeg`                           |
+| **`yt-dlp`**              | Downloading reference audio/stems (`fetch-audio`)        | macOS: `brew install yt-dlp` · Linux: `pip install -U yt-dlp` or `brew install yt-dlp` · Windows: `winget install yt-dlp.yt-dlp`  |
+| **`musicgpt`**            | Local AI audio generation (`musicgpt` skill)             | Assumed pre-installed locally on `PATH` <!-- TODO: add MusicGPT installation instructions -->                                     |
+
+## 2. Detect Standard Mode vs. Repo Dev Mode
+
+Determine whether you are running inside the `ai-music-studio` source repository (e.g., `package.json` has `"name": "ai-music-studio"` and `scripts/dev.ts` exists):
+
+- **Standard mode** (user workspace / installed CLI):
+  - Server URL: `http://127.0.0.1:${STRUDEL_PORT:-4322}` (default port `4322`, serves both API and built UI).
+  - CLI command: `ai-music-studio <subcommand>`.
+- **Development mode** (prompting inside the `ai-music-studio` source repo):
+  - API server: `http://127.0.0.1:${STRUDEL_PORT:-4322}` (`npm run dev:server`, hot-reloading Hono backend).
+  - Vite UI dev server: `http://127.0.0.1:5173` (`npm run dev:ui`, proxies API requests to `:4322`).
+  - CLI from source: `npx tsx src/cli/index.ts <subcommand>`.
+
+## 3. Inspect First, Spawn Only If Needed
+
+**Always probe the running server before spawning a new one** so you reuse a server the user already started and avoid `EADDRINUSE` port conflicts.
+
+```sh
+PORT="${STRUDEL_PORT:-4322}"
+curl -sf "http://127.0.0.1:${PORT}/status"
+```
+
+In development mode, also check whether the Vite UI dev server is already listening:
+
+```sh
+curl -sf -o /dev/null "http://127.0.0.1:5173" && echo "vite: up" || echo "vite: down"
+```
+
+### Case A: Server is already running (`HTTP 200` from `/status`)
+
+Do **not** spawn another server process on that port. Inspect the JSON response (`connected`, `playing`, `audioState`, `activeFile`, `activeProject`, `error`):
+
+1. **Already connected to the target track (`connected: true` and `activeFile` matches):**
+   - You are ready. Edit `track.strudel` or project `samples/` directly; the server's file watcher pushes updates over SSE within ~150ms.
+   - **Never re-run `play` or `POST /play` just to reload an already-active track.**
+2. **Connected, but on a different project/track:**
+   - Switch the active track on the existing server via `POST /play` instead of starting a new server:
+
+     ```sh
+     curl -sf -X POST "http://127.0.0.1:${STRUDEL_PORT:-4322}/play" \
+       -H 'Content-Type: application/json' \
+       -d '{"file":"/absolute/path/to/track.strudel"}'
+     ```
+
+3. **Server is up, but `connected: false` (no browser client attached):**
+   - In dev mode, ensure Vite (`:5173`) is also running (`npm run dev:ui` in a background command if down) and direct the user to `http://127.0.0.1:5173/?file=<url-encoded-abs-path>` (or `http://127.0.0.1:4322/?file=<url-encoded-abs-path>` in standard mode).
+
+### Case B: No server is running (connection refused)
+
+Start the studio **as a background / daemon command** that you own—never run it synchronously in the foreground, because it stays alive until stopped or the studio window closes.
+
+- **Standard mode:**
+
+  ```sh
+  ai-music-studio play <project-slug-or-path>
+  ```
+- **Development mode (inside the `ai-music-studio` source repo):**
+  Resolve the target track to an absolute path first (e.g., `~/.ai-music-studio/projects/<slug>/track.strudel`, since `scripts/dev.ts` expects a filesystem path rather than a bare slug), then run in the background:
+
+  ```sh
+  npm run dev -- /absolute/path/to/track.strudel
+  ```
+
+  _(If only `:4322` is down while Vite `:5173` is already running, spawn `npm run dev:server` instead of `npm run dev` so Vite doesn't collide.)_
+
+After launching in the background, wait briefly and poll `curl -sf "http://127.0.0.1:${STRUDEL_PORT:-4322}/status"` until `connected: true`.
+
+### Process ownership rules
+
+- Keep track of any background server command you spawn so you can check its logs on errors or stop it cleanly when finished (if requested).
+- Never kill a studio server that was already running before your session unless the user explicitly asks you to restart it.
+- To silence music without killing the server, run `ai-music-studio stop` (or `POST /stop`).
+
+## 4. Verify & Diagnose Playback
+
+After starting the server or making structural edits to `track.strudel`, verify state via:
+
+```sh
+ai-music-studio status   # or: curl -sf "http://127.0.0.1:${STRUDEL_PORT:-4322}/status"
+```
+
+Check these fields in order when diagnosing problems:
+
+1. **`connected: false`** — The studio browser window is closed or disconnected. Re-open the studio URL (or restart the background process if you own it).
+2. **`error` is non-null** — JavaScript syntax error, `[mini]` parse error, or runtime error in `track.strudel`. Fix the file and re-check `/status` until `error` is `null`.
+3. **`audioState` is `"uninitialized"` or `"suspended"`, or `playing: false`** — Prompt the human to click **Play** in the Studio UI to unlock Web Audio.
+4. **`playing: true`, `audioState: "running"`, `error: null`, yet the human hears silence** — Have the human check browser tab mute and OS output device; verify referenced sample names appear in `localSamples`; if needed, test output with a minimal synth patch (`note("c4 e4 g4 c5").s("sine").gain(0.2)`).
