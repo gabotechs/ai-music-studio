@@ -36,7 +36,7 @@
     "dev": "tsx scripts/dev.ts",
     "dev:server": "tsx watch src/backend/dev.ts",
     "dev:ui": "vite",
-    "test": "node --test \"src/backend/**/*.test.ts\" \"src/cli/**/*.test.ts\" \"src/@common/**/*.test.ts\" && vitest run",
+    "test": "dep-tree check && node --test \"src/backend/**/*.test.ts\" \"src/cli/**/*.test.ts\" \"src/@common/**/*.test.ts\" && vitest run",
     "test:ui": "vitest",
     "lint": "biome lint .",
     "format": "biome format --write .",
@@ -68,6 +68,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
+    "@dep-tree/cli": "^0.29.0",
     "@tailwindcss/vite": "^4.2.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
