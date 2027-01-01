@@ -167,6 +167,12 @@ export function ProjectSidebar() {
   }, [activeFile, localSamples, samplesRevision, selectedSample, reloadTree]);
 
   useEffect(() => {
+    if (tree && selectedSample?.scope === 'project' && !tree.projectName) {
+      setSelectedSample(null);
+    }
+  }, [tree, selectedSample, setSelectedSample]);
+
+  useEffect(() => {
     return () => {
       audioRef.current?.pause();
     };

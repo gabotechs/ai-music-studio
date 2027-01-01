@@ -238,6 +238,32 @@ export interface CreateProjectResponse {
   project: ProjectSummary;
 }
 
+/** Request body for `PATCH /projects/:name`. */
+export interface RenameProjectRequest {
+  /** Desired new project name (will be slugified into a folder name). */
+  name: string;
+}
+
+/** Response body for `PATCH /projects/:name`. */
+export interface RenameProjectResponse {
+  ok: true;
+  /** Previous project folder name. */
+  previousName: string;
+  /** Updated project summary after rename. */
+  project: ProjectSummary;
+  /** Updated active file path on the server, if any. */
+  activeFile: string | null;
+}
+
+/** Response body for `DELETE /projects/:name`. */
+export interface DeleteProjectResponse {
+  ok: true;
+  /** Deleted project folder name. */
+  deleted: string;
+  /** Current active file path on the server after deletion (`null` if cleared). */
+  activeFile: string | null;
+}
+
 /** Request body for `POST /samples/version`. */
 export interface SetSampleVersionRequest {
   scope: SampleScope;
