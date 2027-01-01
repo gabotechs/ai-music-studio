@@ -26,7 +26,7 @@ Include the root pitch (`C2`) in `description` so future edits know it is alread
 
 ## 1. Acquire & Measure Exact Pitch (`wav info` & `wav peaks`)
 
-If you don't have reference audio to sample from, generate a single monophonic note with the **`musicgpt`** skill (prompt for `"one single monophonic <instrument> note C3, pure fundamental pitch, short decay into silence, no chords"`).
+If you don't have reference audio to sample from, generate a single monophonic note near **`C2` or `C3`** with the **`musicgpt`** skill using vivid articulation/timbre cues (e.g., crisp bow attack, brassy fortissimo blast, woody pluck, `"monophonic single note, no chords"`). Avoid sterile `"pure fundamental pitch"` wording and avoid generating 2+ octaves above `C2`, since heavy `asetrate` downshifts dull attacks and make instruments sound alike.
 
 Inspect envelope timing and FFT peaks (with exact `-> C2 ratio`) using the built-in deterministic CLI:
 
