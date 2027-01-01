@@ -7,6 +7,7 @@
 import { initVimMode, VimMode, type VimModeInstance } from 'monaco-vim';
 import { type Ref, useEffect, useImperativeHandle, useRef } from 'react';
 import { errorToDiagnostics } from '../lib/diagnostics';
+import { computeGitGutterChanges, type GitGutterKind } from '../lib/gitGutter';
 import {
   ensureMonacoConfigured,
   monaco,
@@ -14,6 +15,22 @@ import {
   waitForMonacoTheme,
 } from '../lib/monaco';
 import { STRUDEL_CALLABLES } from '../lib/strudelTypes';
+
+const GUTTER_DECORATION_STYLE: Record<
+  GitGutterKind,
+  { className: string; rulerColor: string }
+> = {
+  added: { className: 'git-gutter-added', rulerColor: '#34d399' },
+  modified: { className: 'git-gutter-modified', rulerColor: '#38bdf8' },
+  'deleted-below': {
+    className: 'git-gutter-deleted-below',
+    rulerColor: '#fb7185',
+  },
+  'deleted-above': {
+    className: 'git-gutter-deleted-above',
+    rulerColor: '#fb7185',
+  },
+};
 
 const VIM_LEADER = '<Space>';
 
@@ -62,6 +79,8 @@ export interface TrackEditorProps {
   vimMode?: boolean;
   /** Loaded local/studio sample names for `s("...")` IntelliSense. */
   localSamples?: string[];
+  /** Committed `HEAD` source code for live Git gutter indicators (`null` = untracked, `undefined` = disabled). */
+  gitBaseCode?: string | null;
   /** Called whenever the user edits the document. */
   onChange: (value: string) => void;
   /** Called when the user triggers save (`Cmd/Ctrl+S`, `:w`, `<leader>s`). */
@@ -76,12 +95,17 @@ export function TrackEditor({
   placeholderText: _placeholderText,
   vimMode = false,
   localSamples = [],
+  gitBaseCode,
   onChange,
   onSave,
   onTogglePlay,
 }: TrackEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const gitDecorationsRef =
+    useRef<monaco.editor.IEditorDecorationsCollection | null>(null);
+  const gitBaseCodeRef = useRef<string | null | undefined>(gitBaseCode);
+  const gitDiffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vimInstanceRef = useRef<VimModeInstance | null>(null);
   const vimModeRef = useRef(vimMode);
   const pendingValueRef = useRef<string | null>(null);
@@ -90,9 +114,54 @@ export function TrackEditor({
   const onSaveRef = useRef(onSave);
   const onTogglePlayRef = useRef(onTogglePlay);
   vimModeRef.current = vimMode;
+  gitBaseCodeRef.current = gitBaseCode;
   onChangeRef.current = onChange;
   onSaveRef.current = onSave;
   onTogglePlayRef.current = onTogglePlay;
+
+  const applyGitGutterDecorations = useRef(() => {
+    const editor = editorRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model) return;
+
+    const changes = computeGitGutterChanges(
+      gitBaseCodeRef.current,
+      model.getValue(),
+    );
+    const decorations: monaco.editor.IModelDeltaDecoration[] = changes.map(
+      (change) => {
+        const style = GUTTER_DECORATION_STYLE[change.kind];
+        return {
+          range: new monaco.Range(change.startLine, 1, change.endLine, 1),
+          options: {
+            isWholeLine: true,
+            linesDecorationsClassName: style.className,
+            overviewRuler: {
+              color: style.rulerColor,
+              position: monaco.editor.OverviewRulerLane.Left,
+            },
+          },
+        };
+      },
+    );
+
+    if (!gitDecorationsRef.current) {
+      gitDecorationsRef.current =
+        editor.createDecorationsCollection(decorations);
+    } else {
+      gitDecorationsRef.current.set(decorations);
+    }
+  });
+
+  const scheduleGitGutterUpdate = useRef(() => {
+    if (gitDiffTimerRef.current) {
+      clearTimeout(gitDiffTimerRef.current);
+    }
+    gitDiffTimerRef.current = setTimeout(() => {
+      gitDiffTimerRef.current = null;
+      applyGitGutterDecorations.current();
+    }, 80);
+  });
 
   useImperativeHandle(ref, () => ({
     getValue: () =>
@@ -113,6 +182,8 @@ export function TrackEditor({
       syncingRef.current = true;
       try {
         if (options?.clearHistory) {
+          gitDecorationsRef.current?.clear();
+          gitDecorationsRef.current = null;
           const newModel = monaco.editor.createModel(code, 'javascript');
           editor.setModel(newModel);
           model.dispose();
@@ -128,6 +199,7 @@ export function TrackEditor({
       } finally {
         syncingRef.current = false;
       }
+      applyGitGutterDecorations.current();
     },
     setError: (err) => {
       const editor = editorRef.current;
@@ -214,6 +286,7 @@ export function TrackEditor({
 
       editorRef.current = editor;
       activeVimSaveHandler = saveCurrent;
+      applyGitGutterDecorations.current();
 
       if (vimModeRef.current) {
         vimInstanceRef.current = initVimMode(editor, null);
@@ -278,6 +351,7 @@ export function TrackEditor({
         }
 
         onChangeRef.current(editor.getValue());
+        scheduleGitGutterUpdate.current();
       });
     });
 
@@ -286,6 +360,12 @@ export function TrackEditor({
       if (activeVimSaveHandler === saveCurrent) {
         activeVimSaveHandler = null;
       }
+      if (gitDiffTimerRef.current) {
+        clearTimeout(gitDiffTimerRef.current);
+        gitDiffTimerRef.current = null;
+      }
+      gitDecorationsRef.current?.clear();
+      gitDecorationsRef.current = null;
       vimInstanceRef.current?.dispose();
       vimInstanceRef.current = null;
       changeDisposable?.dispose();
@@ -314,6 +394,11 @@ export function TrackEditor({
     ensureMonacoConfigured();
     updateMonacoLocalSamples(localSamples);
   }, [localSamples]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recompute gutter decorations whenever HEAD baseline changes
+  useEffect(() => {
+    applyGitGutterDecorations.current();
+  }, [gitBaseCode]);
 
   return (
     <div

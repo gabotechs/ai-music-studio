@@ -5,6 +5,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ProjectSummary } from '../shared/protocol.ts';
+import { initProjectRepo } from './projectGit.ts';
 
 export class ProjectError extends Error {
   status: 400 | 404 | 409;
@@ -153,6 +154,7 @@ export async function createProject(
     `# ${slug}\n\n- **BPM:** 120\n- **Key:** C minor\n- **Notes:** Add arrangement ideas, sample references, and mix notes here.\n`,
     'utf8',
   );
+  await initProjectRepo(projectDir, 'Initial project');
 
   return {
     name: slug,

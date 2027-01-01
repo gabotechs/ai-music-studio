@@ -45,8 +45,8 @@ python3 .agents/skills/sample-instrument/measure_pitch.py projects/<song-slug>/s
 ## 3. Pitch-Calibrate the WAV Itself to Strudel's `C2` (MIDI 36) Root
 
 - `superdough` computes `transpose = midi - 36` (`note("c2")` = MIDI 36 = `65.41 Hz` plays at `1.0x` speed).
-- **Never compensate for an off-pitch sample using `.transpose(...)` in `.strudel`.** Doing so breaks sample version switching in the UI — if a user switches between `v1`, `v2`, and `v3`, any version with a different root pitch will play out of tune.
-- Instead, **always pitch-shift the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) at `44100 Hz` before committing** via `npm run studio -- sample commit`:
+- **Never compensate for an off-pitch sample using `.transpose(...)` in `.strudel`.** Doing so breaks restoring older sample commits from Git history — if a user restores an earlier commit with a different root pitch, it will play out of tune.
+- Instead, **always pitch-shift the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) at `44100 Hz` before saving** via `ai-music-studio sample save` and committing with `git`:
 
 ```sh
 # Ratio = 65.40639 / detected_f0_hz  (e.g. for E4 = 329.63 Hz -> ratio = 0.19842)

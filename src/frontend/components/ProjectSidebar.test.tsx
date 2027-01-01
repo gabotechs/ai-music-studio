@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { initSample } from '../../backend/sampleStore';
+import { saveSample } from '../../backend/sampleStore';
 import {
   StudioContext,
   type StudioContextValue,
@@ -49,8 +49,10 @@ function renderSidebar(activeFile: string | null) {
   const store = createStore();
   const ctx = {
     activeFile,
+    dirty: false,
     localSamples: [],
     samplesRevision: 0,
+    gitRevision: 0,
     handleOpenFile: vi.fn().mockResolvedValue(undefined),
   } as unknown as StudioContextValue;
 
@@ -91,7 +93,7 @@ async function seedProjectWithSamples(
   await fs.writeFile(tmpWav, Buffer.from('RIFF0000WAVEfmt '));
 
   for (const sample of samples) {
-    await initSample({
+    await saveSample({
       samplesDir: projectSamplesDir,
       name: sample.name,
       wavPath: tmpWav,

@@ -75,4 +75,140 @@ describe('createStudioServer routing', () => {
       await fs.rm(tmpHome, { recursive: true, force: true });
     }
   });
+
+  it('separates /save from /git/commit and supports checkout, restore, and blob preview', async () => {
+    const tmpHome = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'ai-music-studio-server-test-'),
+    );
+    const server = createStudioServer({ studioHomeDir: tmpHome });
+    try {
+      const createRes = await server.app.request('/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'versioned-song' }),
+      });
+      assert.equal(createRes.status, 201);
+      const { project } = (await createRes.json()) as {
+        project: { entryFile: string };
+      };
+
+      // Open track so active project resolves
+      const openRes = await server.app.request(
+        `/file?path=${encodeURIComponent(project.entryFile)}`,
+      );
+      assert.equal(openRes.status, 200);
+
+      // Freshly created project starts clean on main with 1 initial commit
+      const initialHistoryRes = await server.app.request('/git/history');
+      assert.equal(initialHistoryRes.status, 200);
+      const initialHistory = (await initialHistoryRes.json()) as {
+        status: { branch: string; hasChanges: boolean };
+        commits: Array<{ hash: string; message: string }>;
+      };
+      assert.equal(initialHistory.status.branch, 'main');
+      assert.equal(initialHistory.status.hasChanges, false);
+      assert.equal(initialHistory.commits.length, 1);
+
+      // Saving updates working copy only — no commit created
+      const saveV1 = await server.app.request('/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          file: project.entryFile,
+          code: 's("bd*4")\n',
+        }),
+      });
+      assert.equal(saveV1.status, 200);
+
+      const treeRes = await server.app.request('/project');
+      const treeBody = (await treeRes.json()) as {
+        tracks: Array<{ name: string; gitStatus?: string }>;
+      };
+      assert.equal(treeBody.tracks.length, 1);
+      assert.equal(treeBody.tracks[0].gitStatus, 'modified');
+
+      // Commit track change
+      const commit1Res = await server.app.request('/git/commit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Kick only' }),
+      });
+      assert.equal(commit1Res.status, 200);
+      const commit1 = (await commit1Res.json()) as {
+        commit: { hash: string };
+      };
+
+      // Save second edit and commit
+      await server.app.request('/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          file: project.entryFile,
+          code: 's("bd*4, hh*8")\n',
+        }),
+      });
+      const commit2Res = await server.app.request('/git/commit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Add hats' }),
+      });
+      assert.equal(commit2Res.status, 200);
+
+      // Uncommitted edit blocks whole-project checkout without force
+      await server.app.request('/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          file: project.entryFile,
+          code: 's("cp*4")\n',
+        }),
+      });
+      const blockedCheckout = await server.app.request('/git/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: commit1.commit.hash }),
+      });
+      assert.equal(blockedCheckout.status, 409);
+
+      // Forced checkout loads commit1
+      const forcedCheckout = await server.app.request('/git/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: commit1.commit.hash, force: true }),
+      });
+      assert.equal(forcedCheckout.status, 200);
+      const checkedOutBody = (await forcedCheckout.json()) as {
+        status: { detached: boolean };
+        activeFileCode: string;
+      };
+      assert.equal(checkedOutBody.status.detached, true);
+      assert.equal(checkedOutBody.activeFileCode, 's("bd*4")\n');
+
+      // Return to main and restore track.strudel from commit1 without detaching HEAD
+      await server.app.request('/git/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref: 'main' }),
+      });
+      const restoreRes = await server.app.request('/git/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paths: ['track.strudel'],
+          ref: commit1.commit.hash,
+        }),
+      });
+      assert.equal(restoreRes.status, 200);
+      const restoredBody = (await restoreRes.json()) as {
+        status: { branch: string; hasChanges: boolean };
+        activeFileCode: string;
+      };
+      assert.equal(restoredBody.status.branch, 'main');
+      assert.equal(restoredBody.status.hasChanges, true);
+      assert.equal(restoredBody.activeFileCode, 's("bd*4")\n');
+    } finally {
+      await server.close();
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
 });

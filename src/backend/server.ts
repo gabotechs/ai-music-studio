@@ -27,6 +27,7 @@ import {
   type EngineAck,
   type ErrorResponse,
   type FileResponse,
+  type GitFileChangeStatus,
   MAX_PREROLL_BARS,
   MAX_RENDER_DURATION_SEC,
   MIN_RENDER_DURATION_SEC,
@@ -45,15 +46,17 @@ import {
   type SaveRequest,
   type SaveResponse,
   type SaveSampleResponse,
-  type SetSampleVersionRequest,
   type StopCommand,
   type StudioEventName,
   type StudioStatus,
+  type TrackInfo,
   type UpdateSampleMetadataRequest,
 } from '../shared/protocol.ts';
 import { parseSampleYaml } from '../shared/sampleMetadata.ts';
 import { findChrome } from './chrome.ts';
+import { createGitRoutes } from './gitRoutes.ts';
 import { getStudioHomeDir } from './paths.ts';
+import { getProjectGitStatus } from './projectGit.ts';
 import {
   createProject,
   deleteProject,
@@ -64,9 +67,8 @@ import {
 import { parseRenderMetaHeader, parseStemList } from './renderOptions.ts';
 import {
   deleteSample as deleteStoredSample,
-  initSample,
   sanitizeSampleId,
-  setActiveSampleVersion,
+  saveSample,
   updateSampleMetadata as updateStoredSampleMetadata,
 } from './sampleStore.ts';
 
@@ -84,7 +86,7 @@ const AUDIO_MIME: Record<string, string> = {
   '.webm': 'audio/webm',
 };
 
-/** Scans a single samples directory (flat files + versioned `.yaml` + 1-level kit folders) into `map`. */
+/** Scans a single samples directory (flat audio files + 1-level kit folders) into `map`. */
 async function scanSampleDir(
   dir: string,
   urlPrefix: string,
@@ -97,39 +99,9 @@ async function scanSampleDir(
     return;
   }
 
-  const claimedFiles = new Set<string>();
-
-  // 1. Register versioned samples from `<id>.yaml` first so Strudel loads the active version's `.wav`.
-  for (const entry of entries) {
-    if (entry.name.startsWith('.') || !entry.isFile()) continue;
-    if (path.extname(entry.name).toLowerCase() !== '.yaml') continue;
-    const id = path.basename(entry.name, '.yaml');
-    try {
-      const parsed = parseSampleYaml(
-        await fs.readFile(path.join(dir, entry.name), 'utf8'),
-        id,
-      );
-      if (parsed.versions && parsed.versions.length > 0) {
-        for (const v of parsed.versions) {
-          if (v.path) claimedFiles.add(v.path);
-        }
-        const active =
-          parsed.versions.find((v) => v.version === parsed.version) ??
-          parsed.versions[parsed.versions.length - 1];
-        if (active?.path) {
-          map[id] = `${urlPrefix}${active.path}`;
-        }
-      }
-    } catch {
-      // Ignore malformed yaml
-    }
-  }
-
-  // 2. Register remaining unversioned audio files and kit folders.
   for (const entry of entries) {
     if (entry.name.startsWith('.')) continue;
     if (entry.isFile()) {
-      if (claimedFiles.has(entry.name)) continue;
       const ext = path.extname(entry.name).toLowerCase();
       if (!AUDIO_EXTS.has(ext)) continue;
       const id = path.basename(entry.name, ext);
@@ -155,6 +127,7 @@ async function listSampleInfos(
   dir: string,
   urlPrefix: string,
   scope: SampleScope,
+  gitStatusBySampleId?: Map<string, GitFileChangeStatus>,
 ): Promise<SampleInfo[]> {
   const entries = await fs
     .readdir(dir, { withFileTypes: true })
@@ -164,70 +137,22 @@ async function listSampleInfos(
   }
 
   const infos: Array<SampleInfo & { mtimeMs: number }> = [];
-  const claimedFiles = new Set<string>();
   const seenIds = new Set<string>();
 
-  // 1. Versioned samples declared via `<id>.yaml`
   for (const entry of entries) {
     if (entry.name.startsWith('.') || !entry.isFile()) continue;
-    if (path.extname(entry.name).toLowerCase() !== '.yaml') continue;
-    const id = path.basename(entry.name, '.yaml');
-    try {
-      const parsed = parseSampleYaml(
-        await fs.readFile(path.join(dir, entry.name), 'utf8'),
-        id,
-      );
-      if (!parsed.versions || parsed.versions.length === 0) continue;
-      for (const v of parsed.versions) {
-        if (v.path) claimedFiles.add(v.path);
-      }
-      const active =
-        parsed.versions.find((v) => v.version === parsed.version) ??
-        parsed.versions[parsed.versions.length - 1];
-      if (!active?.path) continue;
-
-      let mtimeMs = 0;
-      try {
-        const stat = await fs.stat(path.resolve(dir, active.path));
-        mtimeMs = stat.mtimeMs;
-      } catch {
-        // Ignore stat errors
-      }
-
-      seenIds.add(id);
-      infos.push({
-        id,
-        scope,
-        url: `/samples/${urlPrefix}${encodeURIComponent(active.path)}`,
-        name: parsed.name || id,
-        description: parsed.description,
-        hasMetadata: true,
-        ...(parsed.version !== undefined ? { version: parsed.version } : {}),
-        versions: parsed.versions,
-        mtimeMs,
-      });
-    } catch {
-      // Ignore malformed yaml
-    }
-  }
-
-  // 2. Unversioned audio files
-  for (const entry of entries) {
-    if (entry.name.startsWith('.') || !entry.isFile()) continue;
-    if (claimedFiles.has(entry.name)) continue;
     const ext = path.extname(entry.name).toLowerCase();
     if (!AUDIO_EXTS.has(ext)) continue;
 
     const id = path.basename(entry.name, ext);
     if (seenIds.has(id)) continue;
+    seenIds.add(id);
 
     const audioPath = path.join(dir, entry.name);
     const yamlPath = path.join(dir, `${id}.yaml`);
     let name = id;
     let description = '';
     let hasMetadata = false;
-    let version: number | undefined;
-    let versions: ReturnType<typeof parseSampleYaml>['versions'];
     let mtimeMs = 0;
 
     try {
@@ -242,13 +167,12 @@ async function listSampleInfos(
       const parsed = parseSampleYaml(yamlContent, id);
       name = parsed.name || id;
       description = parsed.description;
-      version = parsed.version;
-      versions = parsed.versions;
       hasMetadata = true;
     } catch {
       // No .yaml sidecar yet
     }
 
+    const gitStatus = gitStatusBySampleId?.get(id);
     infos.push({
       id,
       scope,
@@ -256,8 +180,7 @@ async function listSampleInfos(
       name,
       description,
       hasMetadata,
-      ...(version !== undefined ? { version } : {}),
-      ...(versions !== undefined ? { versions } : {}),
+      ...(gitStatus ? { gitStatus } : {}),
       mtimeMs,
     });
   }
@@ -319,19 +242,26 @@ export function createStudioServer({
 
   /**
    * If `activeFile` lives inside `projects/<name>/...`, returns the project's
-   * name and its local `samples/` directory path.
+   * name, root directory, and local `samples/` directory path.
    */
-  function resolveActiveProjectSamples(
+  function resolveActiveProject(
     activeFile: string | null,
-  ): { projectName: string; dir: string } | null {
+  ): { projectName: string; projectDir: string; dir: string } | null {
     if (!activeFile) return null;
     const resolved = path.resolve(rootDir, activeFile);
     if (!resolved.startsWith(projectsDir + path.sep)) return null;
     const rel = path.relative(projectsDir, resolved);
     const projectName = rel.split(path.sep)[0];
     if (!projectName || projectName.startsWith('.')) return null;
-    return { projectName, dir: path.join(projectsDir, projectName, 'samples') };
+    const projectDir = path.join(projectsDir, projectName);
+    return {
+      projectName,
+      projectDir,
+      dir: path.join(projectDir, 'samples'),
+    };
   }
+
+  const resolveActiveProjectSamples = resolveActiveProject;
 
   const app = new Hono();
   let client: SSEStreamingApi | null = null;
@@ -365,11 +295,49 @@ export function createStudioServer({
   let watchTimer: NodeJS.Timeout | null = null;
   let lastSyncedCode: string | null = null;
 
+  let gitWatcher: FSWatcher | null = null;
+  let watchedGitDir: string | null = null;
+  let gitWatchTimer: NodeJS.Timeout | null = null;
+
+  /**
+   * Watches the active project's `.git` directory so external `git commit` /
+   * `git checkout` / `git restore` commands automatically refresh the studio UI.
+   */
+  function watchActiveProjectGit(projectDir: string | null) {
+    const nextGitDir = projectDir ? path.join(projectDir, '.git') : null;
+    if (nextGitDir === watchedGitDir) return;
+    if (gitWatcher) {
+      gitWatcher.close();
+      gitWatcher = null;
+    }
+    if (gitWatchTimer) {
+      clearTimeout(gitWatchTimer);
+      gitWatchTimer = null;
+    }
+    watchedGitDir = nextGitDir;
+    if (!nextGitDir) return;
+
+    try {
+      gitWatcher = watch(nextGitDir, () => {
+        if (gitWatchTimer) clearTimeout(gitWatchTimer);
+        gitWatchTimer = setTimeout(() => {
+          broadcast('git-changed', { ts: Date.now() });
+          broadcast('samples-changed', { ts: Date.now() });
+        }, 150);
+      });
+    } catch {
+      // .git directory may not exist yet; ignore.
+    }
+  }
+
   /**
    * Watches the parent directory of `filePath` so atomic IDE saves (write + rename)
    * automatically push updated `.strudel` code to the connected browser editor.
    */
   function watchActiveFile(filePath: string | null) {
+    const project = resolveActiveProject(filePath);
+    watchActiveProjectGit(project?.projectDir ?? null);
+
     if (filePath === watchedFile) return;
     if (fileWatcher) {
       fileWatcher.close();
@@ -395,6 +363,7 @@ export function createStudioServer({
             if (code === lastSyncedCode) return;
             lastSyncedCode = code;
             await sendCommand('play', { code, file: watchedFile });
+            broadcast('git-changed', { ts: Date.now(), file: watchedFile });
           } catch {
             // Ignore transient read errors during atomic editor saves.
           }
@@ -529,15 +498,17 @@ export function createStudioServer({
     const tmpWav = path.join(tmpDir, `${sanitizedName}.wav`);
     try {
       await fs.writeFile(tmpWav, bytes);
-      const res = await initSample({
+      const res = await saveSample({
         samplesDir: targetDir,
         name: sanitizedName,
         wavPath: tmpWav,
         displayName: friendlyName || sanitizedName,
         description,
-        revisionDescription: 'Original recording',
       });
       broadcast('samples-changed', { ts: Date.now() });
+      if (scope === 'project') {
+        broadcast('git-changed', { ts: Date.now() });
+      }
       return c.json<SaveSampleResponse>({
         ok: true,
         name: res.id,
@@ -572,6 +543,9 @@ export function createStudioServer({
     });
 
     broadcast('samples-changed', { ts: Date.now() });
+    if (scope === 'project') {
+      broadcast('git-changed', { ts: Date.now() });
+    }
     return c.json({ ok: true });
   });
 
@@ -593,63 +567,56 @@ export function createStudioServer({
     await deleteStoredSample(targetDir, sanitizedId);
 
     broadcast('samples-changed', { ts: Date.now() });
+    if (scope === 'project') {
+      broadcast('git-changed', { ts: Date.now() });
+    }
     return c.json({ ok: true });
   });
 
   app.post('/samples/notify', (c) => {
     broadcast('samples-changed', { ts: Date.now() });
+    broadcast('git-changed', { ts: Date.now() });
     return c.json({ ok: true });
   });
 
-  app.post('/samples/version', async (c) => {
-    const body = await c.req.json<SetSampleVersionRequest>();
-    const sanitizedId = sanitizeSampleId(String(body.id ?? ''));
-    const version = Number(body.version);
-    if (!sanitizedId || !Number.isInteger(version) || version < 1) {
-      return c.json<ErrorResponse>(
-        { ok: false, error: 'Invalid sample id or version' },
-        400,
-      );
-    }
-
-    const project = resolveActiveProjectSamples(state.activeFile);
-    const scope: SampleScope =
-      body.scope === 'project' && project ? 'project' : 'shared';
-    const targetDir = scope === 'project' && project ? project.dir : samplesDir;
-
-    try {
-      const res = await setActiveSampleVersion({
-        samplesDir: targetDir,
-        id: sanitizedId,
-        version,
-      });
-      broadcast('samples-changed', { ts: Date.now() });
-      return c.json({ ok: true, ...res });
-    } catch (err) {
-      return c.json<ErrorResponse>(
-        {
-          ok: false,
-          error:
-            err instanceof Error ? err.message : 'Failed to switch version',
-        },
-        400,
-      );
-    }
-  });
-
   app.get('/project', async (c) => {
-    const project = resolveActiveProjectSamples(state.activeFile);
-    const tracks: Array<{ name: string; file: string }> = [];
+    const project = resolveActiveProject(state.activeFile);
+    const tracks: TrackInfo[] = [];
+    const trackGitStatus = new Map<string, GitFileChangeStatus>();
+    const sampleGitStatus = new Map<string, GitFileChangeStatus>();
 
     if (project) {
-      const projectRoot = path.join(projectsDir, project.projectName);
+      const gitStatus = await getProjectGitStatus(project.projectDir).catch(
+        () => null,
+      );
+      for (const change of gitStatus?.changes ?? []) {
+        if (change.kind === 'track' && !change.path.includes('/')) {
+          trackGitStatus.set(change.path, change.status);
+        } else if (change.kind === 'sample') {
+          const filename = change.path.slice('samples/'.length);
+          if (!filename.includes('/')) {
+            const ext = path.extname(filename).toLowerCase();
+            if (AUDIO_EXTS.has(ext) || ext === '.yaml') {
+              const sampleId = path.basename(filename, ext);
+              if (!sampleGitStatus.has(sampleId) || AUDIO_EXTS.has(ext)) {
+                sampleGitStatus.set(sampleId, change.status);
+              }
+            }
+          }
+        }
+      }
+
       try {
-        const entries = await fs.readdir(projectRoot, { withFileTypes: true });
+        const entries = await fs.readdir(project.projectDir, {
+          withFileTypes: true,
+        });
         for (const entry of entries) {
           if (entry.isFile() && entry.name.endsWith('.strudel')) {
+            const status = trackGitStatus.get(entry.name);
             tracks.push({
               name: entry.name,
-              file: path.join(projectRoot, entry.name),
+              file: path.join(project.projectDir, entry.name),
+              ...(status ? { gitStatus: status } : {}),
             });
           }
         }
@@ -665,6 +632,7 @@ export function createStudioServer({
             project.dir,
             `__project/${project.projectName}/`,
             'project',
+            sampleGitStatus,
           )
         : Promise.resolve([]),
       listSampleInfos(samplesDir, '', 'shared'),
@@ -678,6 +646,35 @@ export function createStudioServer({
       sharedSamples,
     });
   });
+
+  app.route(
+    '/git',
+    createGitRoutes({
+      rootDir,
+      getActiveProject: () => resolveActiveProject(state.activeFile),
+      isAllowedWorkspacePath,
+      onWriteActiveFile: (file, code) => {
+        if (file === watchedFile) lastSyncedCode = code;
+      },
+      readActiveFileCode: async () => {
+        if (!state.activeFile) return null;
+        try {
+          const code = await fs.readFile(state.activeFile, 'utf8');
+          if (state.activeFile === watchedFile) {
+            lastSyncedCode = code;
+          }
+          return code;
+        } catch {
+          return null;
+        }
+      },
+      watchProjectGit: (projectDir) => watchActiveProjectGit(projectDir),
+      notifyGitChanged: () => {
+        broadcast('git-changed', { ts: Date.now() });
+        broadcast('samples-changed', { ts: Date.now() });
+      },
+    }),
+  );
 
   app.get('/projects', async (c) => {
     const projects = await listProjects(projectsDir);
@@ -1141,6 +1138,7 @@ export function createStudioServer({
     }
     lastSyncedCode = body.code;
     await fs.writeFile(target, body.code, 'utf8');
+    broadcast('git-changed', { ts: Date.now(), file: target });
     return c.json<SaveResponse>({ ok: true, file: target });
   });
 

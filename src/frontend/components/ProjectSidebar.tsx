@@ -110,11 +110,16 @@ function SampleRow({
         </button>
         <span className="truncate font-medium">{sample.name}</span>
       </div>
-      {((sample.version && sample.version > 1) || laneColor) && (
+      {(sample.gitStatus || laneColor) && (
         <div className="flex shrink-0 items-center gap-1.5">
-          {sample.version && sample.version > 1 && (
-            <span className="font-mono text-[10px] text-zinc-500">
-              v{sample.version}
+          {sample.gitStatus && (
+            <span
+              title={`Uncommitted (${sample.gitStatus})`}
+              className="font-mono text-[10px] font-semibold uppercase text-amber-400"
+            >
+              {sample.gitStatus === 'untracked'
+                ? 'U'
+                : sample.gitStatus[0].toUpperCase()}
             </span>
           )}
           {laneColor && (
@@ -132,8 +137,14 @@ function SampleRow({
 
 /** Renders the resizable left project explorer pane. */
 export function ProjectSidebar() {
-  const { activeFile, localSamples, samplesRevision, handleOpenFile } =
-    useStudio();
+  const {
+    activeFile,
+    dirty,
+    localSamples,
+    samplesRevision,
+    gitRevision,
+    handleOpenFile,
+  } = useStudio();
   const timeline = useSyncExternalStore(subscribeTimeline, getTimelineSnapshot);
   const [tree, setTree] = useAtom(projectTreeAtom);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
@@ -161,10 +172,17 @@ export function ProjectSidebar() {
     if (data) setTree(data);
   }, [setTree]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reload project tree when active file or samples change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload project tree when active file, samples, or git state change
   useEffect(() => {
     void reloadTree();
-  }, [activeFile, localSamples, samplesRevision, selectedSample, reloadTree]);
+  }, [
+    activeFile,
+    localSamples,
+    samplesRevision,
+    gitRevision,
+    selectedSample,
+    reloadTree,
+  ]);
 
   useEffect(() => {
     if (tree && selectedSample?.scope === 'project' && !tree.projectName) {
@@ -251,6 +269,14 @@ export function ProjectSidebar() {
           {tree && tree.tracks.length > 0 ? (
             tree.tracks.map((track) => {
               const isActive = !selectedSample && activeFile === track.file;
+              const isModified =
+                Boolean(track.gitStatus) || (isActive && dirty);
+              const badgeLetter =
+                track.gitStatus === 'untracked'
+                  ? 'U'
+                  : track.gitStatus
+                    ? track.gitStatus[0].toUpperCase()
+                    : 'M';
               return (
                 <button
                   key={track.file}
@@ -259,14 +285,28 @@ export function ProjectSidebar() {
                     setSelectedSample(null);
                     void handleOpenFile(track.file);
                   }}
-                  className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-xs transition-colors ${
+                  className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left font-mono text-xs transition-colors ${
                     isActive
                       ? 'bg-emerald-500/15 text-emerald-300'
                       : 'text-zinc-300 hover:bg-zinc-800/80'
                   }`}
                 >
-                  <FileCode2 className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{track.name}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <FileCode2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{track.name}</span>
+                  </span>
+                  {isModified && (
+                    <span
+                      title={
+                        track.gitStatus
+                          ? `Uncommitted (${track.gitStatus})`
+                          : 'Unsaved edits'
+                      }
+                      className="shrink-0 font-mono text-[10px] font-semibold text-amber-400"
+                    >
+                      {badgeLetter}
+                    </span>
+                  )}
                 </button>
               );
             })
