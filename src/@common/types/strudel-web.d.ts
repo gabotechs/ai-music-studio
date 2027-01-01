@@ -119,3 +119,38 @@ declare module '@strudel/web' {
   export function registerSynthSounds(): void;
   export function samples(map: Record<string, unknown>): Promise<void>;
 }
+
+declare module '@strudel/core' {
+  import type { StrudelPattern, StrudelScheduler } from '@strudel/web';
+  export function evalScope(...modules: unknown[]): Promise<unknown>;
+  export function repl(options?: {
+    transpiler?: (
+      code: string,
+      options?: Record<string, unknown>,
+    ) => { output: string };
+    defaultOutput?: (...args: unknown[]) => unknown;
+    getTime?: () => number;
+    onEvalError?: (err: unknown) => void;
+  }): {
+    scheduler: StrudelScheduler;
+    evaluate: (
+      code: string,
+      autoplay?: boolean,
+    ) => Promise<StrudelPattern | undefined>;
+  };
+}
+
+declare module '@strudel/mini' {
+  export function miniAllStrings(): void;
+}
+
+declare module '@strudel/tonal' {
+  export const tonal: unknown;
+}
+
+declare module '@strudel/transpiler' {
+  export function transpiler(
+    code: string,
+    options?: Record<string, unknown>,
+  ): { output: string };
+}

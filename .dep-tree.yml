@@ -80,6 +80,7 @@ check:
       description: Commander CLI entrypoint and command registration
       in: src/cli/index.ts
       mayDependOn:
+        - cmd-check
         - cmd-midi
         - cmd-new
         - cmd-play
@@ -89,6 +90,11 @@ check:
         - cmd-stop
         - cmd-wav
       components:
+        cmd-check:
+          description: Pure-Node Strudel syntax, transpiler, and pattern check command
+          in: src/cli/commands/check.ts
+          mayDependOn:
+            - backend
         cmd-midi:
           description: MIDI file inspection and Strudel mini-notation dump command
           in: src/cli/commands/midi.ts

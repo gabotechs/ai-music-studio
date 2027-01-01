@@ -152,12 +152,13 @@ The studio server (`src/backend/server.ts`) watches the active `.strudel` file w
 
 - **Never run `curl POST /play` or `play` after editing an already-active track.** Saving the file reloads live playback automatically. Only call `play` to start playback when nothing is playing or to switch to a different project/file.
 - **Fast iteration for small tweaks:** For simple numeric/parameter adjustments (gain, reverb, attack, filter cutoff, etc.) on a track that is already playing, just save the edit and let the watcher hot-reload it—do not add extra shell commands or verification round-trips.
-- **When to verify:** After larger structural edits, new patterns, or mini-notation changes that could introduce a syntax/parse error (or if playback stops/sounds wrong), check status:
+- **When to verify:** After larger structural edits, new patterns, or mini-notation changes that could introduce a syntax/parse error (or if playback stops/sounds wrong), run the fast pure-Node checker (validates syntax, Strudel transpiler traps, unknown sample IDs, and silent bars in <0.5s with no browser) or check live status:
 
   ```sh
-  ai-music-studio status   # or: npx tsx src/cli/index.ts status
+  ai-music-studio check <project-or-file> --bars 1-32   # pure-Node preflight (<0.5s)
+  ai-music-studio status                                # live studio status
   ```
 
-  Inspect the `error` field:
-  - If `error` is `null`, the edit evaluated cleanly.
-  - If `error` contains a JS syntax error, `[mini]` parse error, or runtime error, fix it and re-check status until `error` is `null`. Do not leave a track in a broken state.
+  Inspect the `error` field (and `unknownSounds` / `silentBars` from `check`):
+  - If `error` is `null` (or `ok: true`), the edit evaluated cleanly.
+  - If `error` contains a JS syntax error, `[mini]` parse error, or runtime error, fix it and re-check until clean. Do not leave a track in a broken state.
