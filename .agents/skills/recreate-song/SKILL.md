@@ -66,7 +66,7 @@ Save any downloaded `.mid`, `.xml`, `.abc`, or reference text into `projects/<so
 ### Step 4: Verify & Audition
 
 - If feel, swing, drum groove, or octave placement is ambiguous in the score, cross-check against a reference clip using the `fetch-audio` skill.
-- Save `projects/<song-slug>/track.strudel`, audition with `npm run studio:play -- projects/<song-slug>`, and confirm clean evaluation via `npm run studio:status`.
+- Save `projects/<song-slug>/track.strudel`. If it is already active in the running studio, saving reloads playback automatically (do not re-run `play` or `curl POST /play`). Otherwise start/switch to it with `ai-music-studio play projects/<song-slug>` (or `npx tsx src/server/cli.ts play projects/<song-slug>`), and confirm clean evaluation via `status` if needed.
 
 ## 3. Fallback Policy
 

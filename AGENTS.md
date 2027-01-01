@@ -93,7 +93,7 @@ Read the relevant skill before performing music production, sampling, or Strudel
 ## Conventions
 
 - **Module system & TypeScript:** Pure ESM (`"type": "module"`), `strict: true`, `moduleResolution: "bundler"`. Keep shared request/response and SSE types in `src/shared/protocol.ts`.
-- **Server:** Loopback-only (`127.0.0.1`, port `STRUDEL_PORT` or `4322`). Keep filesystem access restricted to allowed workspace/studio directories.
+- **Server:** Loopback-only (`127.0.0.1`, port `STRUDEL_PORT` or `4322`). Keep filesystem access restricted to allowed workspace/studio directories. The server automatically watches the active `.strudel` file (`watchActiveFile`) and pushes saved edits to the browser over SSE (~150ms)—do **not** run `play` or `curl POST /play` to reload an already-active track.
 - **Client:** React 19, Tailwind CSS v4, Jotai for editor state, Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`) for `.strudel` editing. Do not bypass `src/client/lib/api.ts` for server calls.
 - **Prefer open-source tooling:** Always prefer established, well-maintained open-source libraries and built-in platform capabilities over hand-rolling custom implementations (e.g., tokenizers, parsers, themes, or language services). Only write custom code when no suitable open-source solution exists or when thin glue is needed to integrate one.
 - **Testing:** Use `node:test` and `node:assert/strict` (run with `tsx --test`). Always run `npm test` and `npx tsc --noEmit` after making code changes.

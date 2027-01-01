@@ -148,13 +148,16 @@ const ducker = kick.duckorbit(2).duckattack(0.15).duckdepth(0.8);
 
 ## Live-Editing & Verification
 
-After every edit to a `.strudel` file, verify that the patch evaluates cleanly before moving on:
+The studio server (`src/server/server.ts`) watches the active `.strudel` file with `fs.watch` and automatically pushes the updated code to the browser over SSE within ~150ms of every file save (and reloads `/samples/strudel.json` when samples change).
 
-1. The running studio automatically re-evaluates the active track whenever the file is saved. Check the result with:
+- **Never run `curl POST /play` or `play` after editing an already-active track.** Saving the file reloads live playback automatically. Only call `play` to start playback when nothing is playing or to switch to a different project/file.
+- **Fast iteration for small tweaks:** For simple numeric/parameter adjustments (gain, reverb, attack, filter cutoff, etc.) on a track that is already playing, just save the edit and let the watcher hot-reload it—do not add extra shell commands or verification round-trips.
+- **When to verify:** After larger structural edits, new patterns, or mini-notation changes that could introduce a syntax/parse error (or if playback stops/sounds wrong), check status:
 
-   ```sh
-   npm run studio:status
-   ```
-2. Inspect the `error` field in the output:
-   - If `error` is `null`, the edit evaluated cleanly.
-   - If `error` contains a JS syntax error, `[mini]` parse error, or runtime error, fix it and re-check `npm run studio:status` until `error` is `null`. Do not leave a track in a broken state.
+  ```sh
+  ai-music-studio status   # or: npx tsx src/server/cli.ts status
+  ```
+
+  Inspect the `error` field:
+  - If `error` is `null`, the edit evaluated cleanly.
+  - If `error` contains a JS syntax error, `[mini]` parse error, or runtime error, fix it and re-check status until `error` is `null`. Do not leave a track in a broken state.
