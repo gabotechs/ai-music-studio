@@ -22,7 +22,7 @@ Also verify a Chromium browser (Google Chrome or Chromium) is available for the 
 
 ### Tool requirements & installation
 
-Only block on tools needed for the current task (e.g., pure synthesis tracks do not need `yt-dlp` or `musicgpt`). When a needed tool is missing, guide the user or install with the appropriate package manager:
+Only block on tools needed for the current task (e.g., pure synthesis tracks do not need `yt-dlp` or `musicgpt`). **Never write or run custom Python scripts** (`python3 -c` or `.py` files) — agents are restricted exclusively to the project's `ai-music-studio` CLI, Strudel, and the documented tools below. When a needed tool is missing, guide the user or install with the appropriate package manager:
 
 | Tool                      | Required for                                             | Install (macOS / Linux / Windows)                                                                                                 |
 | ------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |

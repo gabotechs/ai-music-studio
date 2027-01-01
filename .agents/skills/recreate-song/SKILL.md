@@ -52,7 +52,7 @@ Save any downloaded `.mid`, `.xml`, `.abc`, or reference text into `projects/<so
 
 ### Step 2: Extract Exact Musical Data
 
-- **For `.mid` files**: Always inspect with the built-in CLI command (powered by `@tonejs/midi` — no custom Python MIDI parser needed!):
+- **For `.mid` files**: Always inspect with the built-in CLI command (powered by `@tonejs/midi` — writing custom Python MIDI parsers or `python3 -c` scripts is strictly prohibited):
 
   ```sh
   # 1. Inspect tracks, setcpm(), detected key, velocity, pedal usage, and repeated phrases
