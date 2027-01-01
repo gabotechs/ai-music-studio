@@ -10,6 +10,11 @@ import {
   groupTimelineLanes,
   pickTimelineEventLocation,
 } from './timeline.ts';
+import {
+  computeVisibleTimelineRange,
+  formatVisibleBarRange,
+  stepTimelineViewStart,
+} from './timelineRenderer.ts';
 
 function makeHap(
   begin: number,
@@ -352,5 +357,74 @@ describe('timeline cell hit-testing and source location lookup', () => {
       plotH: 100,
     });
     assert.equal(rulerClick, null);
+  });
+});
+
+describe('visible timeline range and chunk navigation', () => {
+  it('auto-follows by chunk and keeps a full trailing window on a 56-bar song in 16-bar mode', () => {
+    assert.deepEqual(computeVisibleTimelineRange(0, 56, 16, null), {
+      viewStart: 0,
+      viewEnd: 16,
+      viewSpan: 16,
+      playheadRatio: 0,
+      playheadDirection: null,
+    });
+
+    assert.deepEqual(computeVisibleTimelineRange(20, 56, 16, null), {
+      viewStart: 16,
+      viewEnd: 32,
+      viewSpan: 16,
+      playheadRatio: 0.25,
+      playheadDirection: null,
+    });
+
+    // Bar 51 (cycle 50) clamps viewStart to 40 so the last chunk still spans 16 bars (41-56)
+    assert.deepEqual(computeVisibleTimelineRange(50, 56, 16, null), {
+      viewStart: 40,
+      viewEnd: 56,
+      viewSpan: 16,
+      playheadRatio: 0.625,
+      playheadDirection: null,
+    });
+  });
+
+  it('keeps manual viewport pinned and reports off-screen playhead direction when detached', () => {
+    // Viewing bars 1-16 while playhead is at bar 21 (cycle 20)
+    assert.deepEqual(computeVisibleTimelineRange(20, 56, 16, 0), {
+      viewStart: 0,
+      viewEnd: 16,
+      viewSpan: 16,
+      playheadRatio: null,
+      playheadDirection: 'right',
+    });
+
+    // Viewing bars 33-48 while playhead is at bar 5 (cycle 4)
+    assert.deepEqual(computeVisibleTimelineRange(4, 56, 16, 32), {
+      viewStart: 32,
+      viewEnd: 48,
+      viewSpan: 16,
+      playheadRatio: null,
+      playheadDirection: 'left',
+    });
+  });
+
+  it('steps cleanly across 16-bar chunks forward and backward on a 56-bar song', () => {
+    assert.equal(stepTimelineViewStart(0, 1, 56, 16), 16);
+    assert.equal(stepTimelineViewStart(16, 1, 56, 16), 32);
+    assert.equal(stepTimelineViewStart(32, 1, 56, 16), 40);
+    assert.equal(stepTimelineViewStart(40, 1, 56, 16), 40);
+
+    // Stepping backward reverses cleanly through 41-56 -> 33-48 -> 17-32 -> 1-16
+    assert.equal(stepTimelineViewStart(40, -1, 56, 16), 32);
+    assert.equal(stepTimelineViewStart(32, -1, 56, 16), 16);
+    assert.equal(stepTimelineViewStart(16, -1, 56, 16), 0);
+    assert.equal(stepTimelineViewStart(0, -1, 56, 16), 0);
+  });
+
+  it('formats 1-indexed visible bar ranges steadily during fractional panning', () => {
+    assert.equal(formatVisibleBarRange(0, 16, 56), '1–16');
+    assert.equal(formatVisibleBarRange(16, 32, 56), '17–32');
+    assert.equal(formatVisibleBarRange(40, 56, 56), '41–56');
+    assert.equal(formatVisibleBarRange(4.3, 20.3, 56), '5–20');
   });
 });

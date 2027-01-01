@@ -1,9 +1,10 @@
 /**
  * Interactive 60fps timeline plot canvas.
  * Handles cached static-layer compositing, live playhead & readout updates,
- * ruler-only playhead seeking/scrubbing, and click-to-code event navigation.
+ * horizontal wheel/trackpad viewport panning, ruler-only playhead
+ * seeking/scrubbing, and click-to-code event navigation.
  */
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useEffectEvent, useRef } from 'react';
 import type { MixerSnapshot } from '../../lib/mixerStore';
 import { getPlaybackSnapshot, seekPlayback } from '../../lib/strudel';
 import {
@@ -14,10 +15,12 @@ import {
   type TimelineSourceLocation,
 } from '../../lib/timeline';
 import {
+  clampTimelineViewStart,
   computeVisibleTimelineRange,
   drawActiveTimelineEvents,
   drawStaticTimelineLayer,
   drawTimelineRulerAndPlayhead,
+  getEffectiveViewWindow,
 } from '../../lib/timelineRenderer';
 import type { TimelineSnapshot } from '../../lib/timelineStore';
 import { GUTTER_WIDTH, RULER_HEIGHT, type ViewWindowOption } from './constants';
@@ -38,12 +41,31 @@ export interface TimelineCanvasProps {
   mixer: MixerSnapshot;
   isPlaying: boolean;
   viewWindow: ViewWindowOption;
+  manualViewStart: number | null;
   viewportSize: { width: number; height: number };
   contentHeight: number;
   redrawSignal: number;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
   readoutRef: RefObject<HTMLSpanElement | null>;
+  overviewPlayheadRef: RefObject<HTMLDivElement | null>;
+  onFollowedViewStartChange: (viewStart: number) => void;
+  onPanViewStart: (viewStart: number) => void;
   onSelectLocation: (loc: TimelineSourceLocation) => void;
+}
+
+function getHorizontalWheelDeltaPx(
+  e: WheelEvent,
+  viewportWidth: number,
+): number | null {
+  const isHorizontalSwipe =
+    Math.abs(e.deltaX) > Math.abs(e.deltaY) && e.deltaX !== 0;
+  const isShiftScroll = e.shiftKey && e.deltaY !== 0;
+  if (!isHorizontalSwipe && !isShiftScroll) return null;
+
+  const rawDelta = isHorizontalSwipe ? e.deltaX : e.deltaY;
+  if (e.deltaMode === 1) return rawDelta * 24;
+  if (e.deltaMode === 2) return rawDelta * viewportWidth;
+  return rawDelta;
 }
 
 export function TimelineCanvas({
@@ -51,16 +73,23 @@ export function TimelineCanvas({
   mixer,
   isPlaying,
   viewWindow,
+  manualViewStart,
   viewportSize,
   contentHeight,
   redrawSignal,
   scrollContainerRef,
   readoutRef,
+  overviewPlayheadRef,
+  onFollowedViewStartChange,
+  onPanViewStart,
   onSelectLocation,
 }: TimelineCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const staticLayerRef = useRef<CachedStaticLayer | null>(null);
   const drawFrameRef = useRef<() => void>(() => {});
+  const manualViewStartRef = useRef<number | null>(manualViewStart);
+  const onFollowedViewStartChangeRef = useRef(onFollowedViewStartChange);
+  const lastReportedFollowStartRef = useRef<number | null>(null);
   const viewBoundsRef = useRef({
     viewStart: 0,
     viewEnd: 0,
@@ -68,25 +97,28 @@ export function TimelineCanvas({
     plotW: 1,
   });
 
+  manualViewStartRef.current = manualViewStart;
+  onFollowedViewStartChangeRef.current = onFollowedViewStartChange;
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: redrawSignal explicitly forces a static repaint after external rewind
   useEffect(() => {
     let rafId = 0;
 
-    const renderFrame = () => {
+    const drawFrame = () => {
       const canvas = canvasRef.current;
       const container = scrollContainerRef.current;
       if (!canvas || !container) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const { width: viewportWidth, height: viewportHeight } = viewportSize;
-      if (viewportWidth <= 0 || viewportHeight <= 0) return;
 
       const snapshot = getPlaybackSnapshot();
       const { code, loopCycles, events, lanes } = timeline;
       const { loopPos } = computeTimelineWindow(snapshot.now, loopCycles);
-      const { viewStart, viewEnd, viewSpan, playheadRatio } =
-        computeVisibleTimelineRange(loopPos, loopCycles, viewWindow);
+      const { viewStart, viewEnd, viewSpan, playheadRatio, playheadDirection } =
+        computeVisibleTimelineRange(
+          loopPos,
+          loopCycles,
+          viewWindow,
+          manualViewStartRef.current,
+        );
 
       // Update live transport readout without triggering React re-renders.
       if (readoutRef.current) {
@@ -96,6 +128,31 @@ export function TimelineCanvas({
         const beatWhole = Math.floor((loopPos % 1) * 4) + 1;
         readoutRef.current.textContent = `Cycle ${cycleWhole}.${beatWhole} / ${loopCycles}  ·  ${timeStr}  ·  ${bpm} BPM`;
       }
+
+      // Update full-song overview playhead marker at 60fps without React re-renders.
+      if (overviewPlayheadRef.current) {
+        const safeCycles = Math.max(1, loopCycles);
+        overviewPlayheadRef.current.style.left = `${(loopPos / safeCycles) * 100}%`;
+      }
+
+      // Notify parent only when auto-follow advances to a different chunk.
+      if (manualViewStartRef.current === null) {
+        if (
+          lastReportedFollowStartRef.current === null ||
+          Math.abs(lastReportedFollowStartRef.current - viewStart) > 1e-4
+        ) {
+          lastReportedFollowStartRef.current = viewStart;
+          onFollowedViewStartChangeRef.current(viewStart);
+        }
+      } else {
+        lastReportedFollowStartRef.current = null;
+      }
+
+      const { width: viewportWidth, height: viewportHeight } = viewportSize;
+      if (viewportWidth <= 0 || viewportHeight <= 0) return;
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
 
       const width = Math.max(
         1,
@@ -192,23 +249,28 @@ export function TimelineCanvas({
         viewStart,
         viewSpan,
         playheadRatio,
+        playheadDirection,
       });
 
       ctx.restore();
+    };
 
+    const tick = () => {
+      drawFrame();
+      const snapshot = getPlaybackSnapshot();
       if (isPlaying || snapshot.started) {
-        rafId = requestAnimationFrame(renderFrame);
+        rafId = requestAnimationFrame(tick);
       }
     };
 
-    drawFrameRef.current = renderFrame;
+    drawFrameRef.current = drawFrame;
     const container = scrollContainerRef.current;
     const handleScroll = () => {
-      if (!isPlaying) renderFrame();
+      if (!isPlaying) drawFrame();
     };
     container?.addEventListener('scroll', handleScroll, { passive: true });
 
-    renderFrame();
+    tick();
     return () => {
       container?.removeEventListener('scroll', handleScroll);
       if (rafId) cancelAnimationFrame(rafId);
@@ -223,19 +285,77 @@ export function TimelineCanvas({
     redrawSignal,
     scrollContainerRef,
     readoutRef,
+    overviewPlayheadRef,
   ]);
 
-  function getActiveViewRange(): { viewStart: number; viewEnd: number } {
-    const { viewStart, viewEnd } = viewBoundsRef.current;
-    if (viewEnd > viewStart) {
-      return { viewStart, viewEnd: Math.min(timeline.loopCycles, viewEnd) };
+  // Repaint immediately when manual viewport offset changes without restarting rAF.
+  useEffect(() => {
+    manualViewStartRef.current = manualViewStart;
+    drawFrameRef.current();
+  }, [manualViewStart]);
+
+  const handleCanvasWheel = useEffectEvent((e: WheelEvent) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (
+      getEffectiveViewWindow(timeline.loopCycles, viewWindow) >=
+      timeline.loopCycles
+    ) {
+      return;
     }
-    const fallback = computeVisibleTimelineRange(
-      0,
+
+    const width = Math.max(
+      1,
+      canvas.clientWidth ||
+        canvas.getBoundingClientRect().width ||
+        viewBoundsRef.current.plotW,
+    );
+    const pxDelta = getHorizontalWheelDeltaPx(e, width);
+    if (pxDelta === null) return;
+
+    e.preventDefault();
+    const { viewStart, viewSpan } = getActiveViewRange();
+    const nextStart = clampTimelineViewStart(
+      viewStart + (pxDelta / width) * viewSpan,
       timeline.loopCycles,
       viewWindow,
     );
-    return { viewStart: fallback.viewStart, viewEnd: fallback.viewEnd };
+
+    manualViewStartRef.current = nextStart;
+    onPanViewStart(nextStart);
+    drawFrameRef.current();
+  });
+
+  // React's `onWheel` is passive, so attach a non-passive listener to allow
+  // `preventDefault()` on horizontal trackpad swipes and Shift+wheel panning.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    canvas.addEventListener('wheel', handleCanvasWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', handleCanvasWheel);
+  }, []);
+
+  function getActiveViewRange(): {
+    viewStart: number;
+    viewEnd: number;
+    viewSpan: number;
+  } {
+    const snapshot = getPlaybackSnapshot();
+    const { loopPos } = computeTimelineWindow(
+      snapshot.now,
+      timeline.loopCycles,
+    );
+    const range = computeVisibleTimelineRange(
+      loopPos,
+      timeline.loopCycles,
+      viewWindow,
+      manualViewStartRef.current,
+    );
+    return {
+      viewStart: range.viewStart,
+      viewEnd: range.viewEnd,
+      viewSpan: range.viewSpan,
+    };
   }
 
   function isInRuler(relY: number): boolean {
@@ -267,15 +387,19 @@ export function TimelineCanvas({
     return hit ? pickTimelineEventLocation(hit, timeline.code) : null;
   }
 
-  function seekFromClientX(clientX: number): void {
+  function seekFromClientX(
+    clientX: number,
+    lockedRange?: { viewStart: number; viewSpan: number },
+  ): void {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const { viewStart, viewSpan, plotW } = viewBoundsRef.current;
+    const { viewStart, viewSpan } = lockedRange ?? getActiveViewRange();
+    const plotW = rect.width > 0 ? rect.width : viewBoundsRef.current.plotW;
     const relX = clientX - rect.left;
     const ratio = Math.min(1, Math.max(0, relX / Math.max(1, plotW)));
     seekPlayback(viewStart + ratio * viewSpan);
-    if (!isPlaying) drawFrameRef.current();
+    drawFrameRef.current();
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -301,10 +425,11 @@ export function TimelineCanvas({
     // Playhead seeking/scrubbing is exclusively handled on the top bar-number ruler.
     if (isInRuler(relY)) {
       e.preventDefault();
-      seekFromClientX(e.clientX);
+      const lockedRange = getActiveViewRange();
+      seekFromClientX(e.clientX, lockedRange);
 
       const onMove = (moveEvent: PointerEvent) =>
-        seekFromClientX(moveEvent.clientX);
+        seekFromClientX(moveEvent.clientX, lockedRange);
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
