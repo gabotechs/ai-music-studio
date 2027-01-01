@@ -17,6 +17,18 @@ const SERVER_PORT = Number(process.env.STRUDEL_PORT || 4322);
 const UI_PORT = 5173;
 const UI_URL = `http://127.0.0.1:${UI_PORT}`;
 const SERVER_URL = `http://127.0.0.1:${SERVER_PORT}`;
+const targetArg = process.argv[2];
+
+function resolveCdpPort(): number | null {
+  const raw = process.env.STUDIO_CDP_PORT;
+  if (raw !== undefined) {
+    const parsed = Number(raw);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+  return targetArg ? 9222 : null;
+}
+
+const CDP_PORT = resolveCdpPort();
 
 async function resolveTrackPath(input: string): Promise<string> {
   const absPath = path.resolve(input);
@@ -87,9 +99,14 @@ prefixStream(serverProc.stdout, 'server', '\x1b[36m');
 prefixStream(serverProc.stderr, 'server', '\x1b[36m');
 children.push(serverProc);
 
+const uiEnv: NodeJS.ProcessEnv = {
+  ...process.env,
+  ...(CDP_PORT !== null ? { STUDIO_CDP_PORT: String(CDP_PORT) } : {}),
+};
+
 const uiProc = spawn(localBin('vite'), ['--port', String(UI_PORT)], {
   stdio: ['ignore', 'pipe', 'pipe'],
-  env: process.env,
+  env: uiEnv,
 });
 prefixStream(uiProc.stdout, 'ui', '\x1b[35m');
 prefixStream(uiProc.stderr, 'ui', '\x1b[35m');
@@ -109,7 +126,6 @@ uiProc.on('exit', (code) => {
   }
 });
 
-const targetArg = process.argv[2];
 if (targetArg) {
   const absPath = await resolveTrackPath(targetArg);
   await Promise.all([waitForUrl(`${SERVER_URL}/status`), waitForUrl(UI_URL)]);
@@ -120,21 +136,32 @@ if (targetArg) {
       os.tmpdir(),
       'ai-music-studio-chrome-dev-profile',
     );
-    const chrome = spawn(
-      chromePath,
-      [
-        `--user-data-dir=${profileDir}`,
-        '--autoplay-policy=no-user-gesture-required',
-        '--no-first-run',
-        '--no-default-browser-check',
-        `--app=${url}`,
-        '--window-size=1100,720',
-      ],
-      { stdio: 'ignore' },
-    );
+    const chromeFlags = [
+      `--user-data-dir=${profileDir}`,
+      '--autoplay-policy=no-user-gesture-required',
+      '--no-first-run',
+      '--no-default-browser-check',
+      ...(CDP_PORT !== null
+        ? [
+            `--remote-debugging-port=${CDP_PORT}`,
+            '--remote-debugging-address=127.0.0.1',
+          ]
+        : []),
+      `--app=${url}`,
+      '--window-size=1100,720',
+    ];
+    const chrome = spawn(chromePath, chromeFlags, { stdio: 'ignore' });
     children.push(chrome);
     console.log(`\x1b[32m[dev]\x1b[0m Opened ${url}`);
+    console.log(`\x1b[32m[dev]\x1b[0m Perf telemetry: ${UI_URL}/__dev/perf`);
+    if (CDP_PORT !== null) {
+      console.log(
+        `\x1b[32m[dev]\x1b[0m Chrome DevTools Protocol: http://127.0.0.1:${CDP_PORT}`,
+      );
+    }
   } else {
     console.log(`\x1b[32m[dev]\x1b[0m Ready at ${url}`);
   }
+} else {
+  console.log(`\x1b[32m[dev]\x1b[0m Perf telemetry: ${UI_URL}/__dev/perf`);
 }

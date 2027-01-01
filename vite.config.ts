@@ -2,13 +2,14 @@ import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { devPerfPlugin } from './scripts/devPerfPlugin.ts';
 
 const serverPort = Number(process.env.STRUDEL_PORT || 4322);
 const serverTarget = `http://127.0.0.1:${serverPort}`;
 
 export default defineConfig({
   root: path.resolve(import.meta.dirname, 'src/frontend'),
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), devPerfPlugin()],
   resolve: {
     alias: {
       'monaco-editor/esm/vs/editor/editor.api': path.resolve(
