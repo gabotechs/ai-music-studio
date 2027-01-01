@@ -3,13 +3,51 @@
  */
 import { atom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
-import type { ProjectGitStatus, SampleInfo } from '../../@common/protocol';
+import type {
+  ProjectGitStatus,
+  ProjectTreeResponse,
+  SampleInfo,
+  SampleScope,
+} from '../../@common/protocol';
+
+/** Minimal identity pointing to a selected sample inside `projectTreeAtom`. */
+export interface SampleSelection {
+  scope: SampleScope;
+  id: string;
+}
 
 /** Whether Vim keybindings and motions are enabled in the code editor. */
 export const vimModeAtom = atomWithStorage('ai-music-studio:vim-mode', false);
 
-/** Currently selected sample for the Sample Editor view, or `null` for the Track Editor. */
-export const selectedSampleAtom = atom<SampleInfo | null>(null);
+/** Active project tracks and samples fetched from `GET /project`. */
+export const projectTreeAtom = atom<ProjectTreeResponse | null>(null);
+
+/** Identity of the currently selected sample, or `null` for the Track Editor. */
+const selectedSampleKeyAtom = atom<SampleSelection | null>(null);
+
+/**
+ * Currently selected sample derived live from `projectTreeAtom`, or `null` for
+ * the Track Editor. Writing a sample stores only its `{ scope, id }` identity
+ * so refreshing `projectTreeAtom` updates sample metadata without ever
+ * clobbering the user's selection.
+ */
+export const selectedSampleAtom = atom(
+  (get): SampleInfo | null => {
+    const key = get(selectedSampleKeyAtom);
+    if (!key) return null;
+    const tree = get(projectTreeAtom);
+    if (!tree) return null;
+    const list =
+      key.scope === 'project' ? tree.projectSamples : tree.sharedSamples;
+    return list.find((s) => s.id === key.id) ?? null;
+  },
+  (_get, set, next: SampleSelection | null) => {
+    set(
+      selectedSampleKeyAtom,
+      next ? { scope: next.scope, id: next.id } : null,
+    );
+  },
+);
 
 /** Whether the right-hand Git History panel is open. */
 export const gitPanelOpenAtom = atomWithStorage(

@@ -222,4 +222,23 @@ describe('projectGit', () => {
       assert.equal(log.length, 2);
     });
   });
+
+  it('does not rewrite .git/index during read-only status checks', async () => {
+    await withTempProjectRepo(async (projectDir) => {
+      const indexPath = path.join(projectDir, '.git', 'index');
+      const trackPath = path.join(projectDir, 'track.strudel');
+
+      // Advance tracked file mtime without changing content (stat-dirty)
+      const future = new Date(Date.now() + 5000);
+      await fs.utimes(trackPath, future, future);
+
+      const beforeStat = await fs.stat(indexPath);
+      const status = await getProjectGitStatus(projectDir);
+      const afterStat = await fs.stat(indexPath);
+
+      assert.equal(status.hasChanges, false);
+      assert.equal(afterStat.ino, beforeStat.ino);
+      assert.equal(afterStat.mtimeMs, beforeStat.mtimeMs);
+    });
+  });
 });

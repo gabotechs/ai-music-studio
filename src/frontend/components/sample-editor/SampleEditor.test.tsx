@@ -1,14 +1,23 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createStore, Provider } from 'jotai';
+import { createStore, Provider, useAtom } from 'jotai';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SampleInfo } from '../../../@common/protocol';
+import type {
+  ProjectTreeResponse,
+  SampleInfo,
+} from '../../../@common/protocol';
 import { parseSampleYaml } from '../../../backend/@common/sampleMetadata';
 import { commitProjectChanges } from '../../../backend/routes/git';
 import { saveSample } from '../../../backend/routes/samples';
+import {
+  gitRevisionAtom,
+  projectTreeAtom,
+  samplesRevisionAtom,
+  selectedSampleAtom,
+} from '../../@common/atoms';
 import {
   StudioContext,
   type StudioContextValue,
@@ -21,37 +30,77 @@ import { SampleEditor } from './SampleEditor';
 
 // Mock only the Web Audio / Canvas browser boundaries inside SampleEditor
 vi.mock('./WaveformViewer', () => ({
-  WaveformViewer: () => <div data-testid="waveform-viewer" />,
+  WaveformViewer: ({ url }: { url: string }) => (
+    <div data-testid="waveform-viewer" data-url={url} />
+  ),
 }));
 vi.mock('./StrudelAuditionStrip', () => ({
   StrudelAuditionStrip: () => <div data-testid="audition-strip" />,
 }));
 
+function SampleEditorView({
+  samples,
+  onClose,
+}: {
+  samples?: SampleInfo[];
+  onClose: () => void;
+}) {
+  const [sample, setSelectedSample] = useAtom(selectedSampleAtom);
+  if (!sample) return <div>Sample removed</div>;
+
+  return (
+    <>
+      {samples && (
+        <div>
+          {samples.map((s) => (
+            <button
+              key={`${s.scope}:${s.id}`}
+              type="button"
+              onClick={() => setSelectedSample(s)}
+            >
+              Select {s.id}
+            </button>
+          ))}
+        </div>
+      )}
+      <SampleEditor
+        key={`${sample.scope}:${sample.id}`}
+        sample={sample}
+        onClose={onClose}
+      />
+    </>
+  );
+}
+
 function SampleEditorHarness({
+  tree,
   initialSample,
+  samples,
+  store: externalStore,
   onClose = vi.fn(),
   handleRefreshSamples = vi.fn().mockResolvedValue(undefined),
 }: {
+  tree: ProjectTreeResponse;
   initialSample: SampleInfo;
+  samples?: SampleInfo[];
+  store?: ReturnType<typeof createStore>;
   onClose?: () => void;
   handleRefreshSamples?: () => Promise<void>;
 }) {
-  const [store] = useState(() => createStore());
-  const [sample, setSample] = useState<SampleInfo | null>(initialSample);
+  const [store] = useState(() => {
+    const target = externalStore ?? createStore();
+    target.set(projectTreeAtom, tree);
+    target.set(selectedSampleAtom, initialSample);
+    return target;
+  });
   const ctx = {
     handleRefreshSamples,
   } as unknown as StudioContextValue;
 
-  if (!sample) return <div>Sample removed</div>;
-
   return (
     <Provider store={store}>
       <StudioContext value={ctx}>
-        <SampleEditor
-          sample={sample}
-          onClose={onClose}
-          onSampleUpdated={(next) => setSample(next)}
-        />
+        <SampleEditorView samples={samples} onClose={onClose} />
       </StudioContext>
     </Provider>
   );
@@ -60,6 +109,7 @@ function SampleEditorHarness({
 async function seedProjectWithGitSample(studio: TestStudioServer): Promise<{
   projectDir: string;
   projectSamplesDir: string;
+  tree: ProjectTreeResponse;
   sample: SampleInfo;
 }> {
   const createRes = await studio.app.request('/projects', {
@@ -106,14 +156,14 @@ async function seedProjectWithGitSample(studio: TestStudioServer): Promise<{
 
   const treeRes = await studio.app.request('/project');
   expect(treeRes.status).toBe(200);
-  const tree = (await treeRes.json()) as { projectSamples: SampleInfo[] };
+  const tree = (await treeRes.json()) as ProjectTreeResponse;
   const sample = tree.projectSamples.find((s) => s.id === 'kick_punch');
   expect(sample).toBeDefined();
   if (!sample) {
     throw new Error('Expected kick_punch sample to be defined');
   }
 
-  return { projectDir, projectSamplesDir, sample };
+  return { projectDir, projectSamplesDir, tree, sample };
 }
 
 describe('SampleEditor (real server + Git integration)', () => {
@@ -129,10 +179,10 @@ describe('SampleEditor (real server + Git integration)', () => {
 
   it('restores a previous committed version of a project sample from Git history', async () => {
     const user = userEvent.setup();
-    const { projectSamplesDir, sample } =
+    const { projectSamplesDir, tree, sample } =
       await seedProjectWithGitSample(studio);
 
-    render(<SampleEditorHarness initialSample={sample} />);
+    render(<SampleEditorHarness tree={tree} initialSample={sample} />);
 
     // Both Git commits appear in sample history
     await waitFor(() => {
@@ -160,10 +210,10 @@ describe('SampleEditor (real server + Git integration)', () => {
 
   it('persists edited sample metadata to the .yaml sidecar on disk without auto-committing', async () => {
     const user = userEvent.setup();
-    const { projectSamplesDir, sample } =
+    const { projectSamplesDir, tree, sample } =
       await seedProjectWithGitSample(studio);
 
-    render(<SampleEditorHarness initialSample={sample} />);
+    render(<SampleEditorHarness tree={tree} initialSample={sample} />);
 
     const nameInput = screen.getByLabelText(/^name$/i);
     const descInput = screen.getByLabelText(/^description$/i);
@@ -193,10 +243,16 @@ describe('SampleEditor (real server + Git integration)', () => {
   it('requires confirmation before deleting a sample from disk', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    const { projectSamplesDir, sample } =
+    const { projectSamplesDir, tree, sample } =
       await seedProjectWithGitSample(studio);
 
-    render(<SampleEditorHarness initialSample={sample} onClose={onClose} />);
+    render(
+      <SampleEditorHarness
+        tree={tree}
+        initialSample={sample}
+        onClose={onClose}
+      />,
+    );
 
     await user.click(screen.getByRole('button', { name: /^delete$/i }));
     expect(screen.getByText(/delete sample/i)).toBeInTheDocument();
@@ -210,5 +266,108 @@ describe('SampleEditor (real server + Git integration)', () => {
 
     const remaining = await fs.readdir(projectSamplesDir);
     expect(remaining.filter((f) => f.startsWith('kick_punch'))).toEqual([]);
+  });
+
+  it('switches cleanly between samples without refetching /project or letting refreshes clobber selection', async () => {
+    const user = userEvent.setup();
+    const { projectSamplesDir, sample: kick } =
+      await seedProjectWithGitSample(studio);
+
+    const tmpSnare = path.join(studio.studioHomeDir, 'snare.wav');
+    await fs.writeFile(tmpSnare, Buffer.from('RIFF-SNARE'));
+    await saveSample({
+      samplesDir: projectSamplesDir,
+      name: 'snare_crisp',
+      wavPath: tmpSnare,
+      displayName: 'Crisp Snare',
+      description: 'Tight snare',
+    });
+
+    const treeRes = await studio.app.request('/project');
+    const tree = (await treeRes.json()) as ProjectTreeResponse;
+    const snare = tree.projectSamples.find((s) => s.id === 'snare_crisp');
+    expect(snare).toBeDefined();
+    if (!snare) throw new Error('Expected snare_crisp sample');
+
+    const realFetch = globalThis.fetch;
+    let projectFetchCount = 0;
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/project') {
+        projectFetchCount++;
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+
+    const store = createStore();
+    store.set(gitRevisionAtom, 1);
+
+    render(
+      <SampleEditorHarness
+        tree={tree}
+        initialSample={kick}
+        samples={[kick, snare]}
+        store={store}
+      />,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Punchy Kick' }),
+    ).toBeInTheDocument();
+
+    // Switch between samples rapidly
+    await user.click(
+      screen.getByRole('button', { name: 'Select snare_crisp' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Select kick_punch' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Select snare_crisp' }),
+    );
+
+    // Refreshing the project tree updates the active sample in place without changing selection
+    const updatedTree: ProjectTreeResponse = {
+      ...tree,
+      projectSamples: tree.projectSamples.map((s) =>
+        s.id === 'snare_crisp' ? { ...s, name: 'Crisp Snare v2' } : s,
+      ),
+    };
+    act(() => {
+      store.set(projectTreeAtom, updatedTree);
+    });
+
+    expect(
+      screen.getByRole('heading', { name: 'Crisp Snare v2' }),
+    ).toBeInTheDocument();
+    expect(projectFetchCount).toBe(0);
+  });
+
+  it('keeps the waveform URL stable across git-only revisions and reloads only when samples change', async () => {
+    const { tree, sample: kick } = await seedProjectWithGitSample(studio);
+    const store = createStore();
+
+    render(
+      <SampleEditorHarness tree={tree} initialSample={kick} store={store} />,
+    );
+
+    const viewer = screen.getByTestId('waveform-viewer');
+    const initialUrl = viewer.getAttribute('data-url');
+    expect(initialUrl).toBe('/samples/__project/test-song/kick_punch.wav?v=0');
+
+    // A git-only revision (e.g. track edit/commit) must not reload or stop the waveform
+    act(() => {
+      store.set(gitRevisionAtom, 1);
+    });
+    expect(viewer.getAttribute('data-url')).toBe(initialUrl);
+
+    // A samples revision (audio updated on disk) must bust the waveform URL
+    act(() => {
+      store.set(samplesRevisionAtom, 1);
+    });
+    expect(viewer.getAttribute('data-url')).toBe(
+      '/samples/__project/test-song/kick_punch.wav?v=1',
+    );
   });
 });

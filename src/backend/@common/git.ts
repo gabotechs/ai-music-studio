@@ -84,7 +84,10 @@ export async function createGit(
     baseDir: path.resolve(projectDir),
     binary,
     config: extraConfig,
-  });
+    allowEnvironment: ['GIT_OPTIONAL_LOCKS', 'GIT_TERMINAL_PROMPT'],
+  })
+    .env('GIT_OPTIONAL_LOCKS', '0')
+    .env('GIT_TERMINAL_PROMPT', '0');
 }
 
 /** Normalizes a `simple-git` error into a `GitError` with an HTTP status. */

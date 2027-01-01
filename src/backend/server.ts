@@ -182,7 +182,8 @@ export function createStudioServer({
     if (!nextGitDir) return;
 
     try {
-      gitWatcher = watch(nextGitDir, () => {
+      gitWatcher = watch(nextGitDir, (_event, filename) => {
+        if (filename?.endsWith('.lock')) return;
         if (gitWatchTimer) clearTimeout(gitWatchTimer);
         gitWatchTimer = setTimeout(() => {
           broadcast('git-changed', { ts: Date.now() });

@@ -6,14 +6,13 @@ import type {
   ProjectTreeResponse,
   SampleInfo,
 } from '../../../@common/protocol';
-import { selectedSampleAtom } from '../../@common/atoms';
+import { projectTreeAtom, selectedSampleAtom } from '../../@common/atoms';
 import {
   StudioContext,
   type StudioContextValue,
 } from '../../studio-engine/StudioContext';
 import { getPlaybackSnapshot, seekPlayback } from '../../studio-engine/strudel';
 import { scheduleTimelineAnalysis } from '../../studio-engine/timelineStore';
-import { projectTreeAtom } from '../@common/atoms';
 import {
   isActiveLaneAudible,
   resetAllMixers,

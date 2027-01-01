@@ -133,8 +133,10 @@ export function WaveformViewer({
     async function loadWaveform() {
       try {
         const res = await fetch(url, { cache: 'no-store' });
+        if (cancelled) return;
         if (!res.ok) throw new Error('Failed to load sample audio');
         const arrayBuffer = await res.arrayBuffer();
+        if (cancelled) return;
         const audioCtx = new AudioContext();
         try {
           const decoded = await audioCtx.decodeAudioData(arrayBuffer);
@@ -213,9 +215,15 @@ export function WaveformViewer({
     audio.onplay = () => {
       rafRef.current = requestAnimationFrame(tick);
     };
-    audio.onended = () => stop();
-    audio.onerror = () => stop();
-    void audio.play();
+    audio.onended = () => {
+      if (audioRef.current === audio) stop();
+    };
+    audio.onerror = () => {
+      if (audioRef.current === audio) stop();
+    };
+    void audio.play().catch(() => {
+      if (audioRef.current === audio) stop();
+    });
   }
 
   return (
