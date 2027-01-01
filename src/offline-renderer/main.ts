@@ -10,8 +10,8 @@ if (renderId) {
   void (async () => {
     try {
       const job = await fetchRenderJob(renderId);
-      const wav = await renderPatchOffline(job.code, job.durationSec);
-      await uploadRenderWav(renderId, wav);
+      const { wav, meta } = await renderPatchOffline(job);
+      await uploadRenderWav(renderId, wav, meta);
     } catch (err) {
       const message =
         err instanceof Error ? err.stack || err.message : String(err);

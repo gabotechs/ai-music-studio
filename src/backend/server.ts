@@ -18,33 +18,38 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { type SSEStreamingApi, streamSSE } from 'hono/streaming';
-import type {
-  CreateProjectRequest,
-  CreateProjectResponse,
-  DeleteProjectResponse,
-  DeleteSampleRequest,
-  EngineAck,
-  ErrorResponse,
-  FileResponse,
-  PlayCommand,
-  PlayRequest,
-  ProjectsListResponse,
-  ProjectTreeResponse,
-  RenameProjectRequest,
-  RenameProjectResponse,
-  RenderJob,
-  RenderRequest,
-  SampleInfo,
-  SampleMap,
-  SampleScope,
-  SaveRequest,
-  SaveResponse,
-  SaveSampleResponse,
-  SetSampleVersionRequest,
-  StopCommand,
-  StudioEventName,
-  StudioStatus,
-  UpdateSampleMetadataRequest,
+import {
+  type CreateProjectRequest,
+  type CreateProjectResponse,
+  DEFAULT_RENDER_DURATION_SEC,
+  type DeleteProjectResponse,
+  type DeleteSampleRequest,
+  type EngineAck,
+  type ErrorResponse,
+  type FileResponse,
+  MAX_PREROLL_BARS,
+  MAX_RENDER_DURATION_SEC,
+  MIN_RENDER_DURATION_SEC,
+  type PlayCommand,
+  type PlayRequest,
+  type ProjectsListResponse,
+  type ProjectTreeResponse,
+  type RenameProjectRequest,
+  type RenameProjectResponse,
+  type RenderJob,
+  type RenderMeta,
+  type RenderRequest,
+  type SampleInfo,
+  type SampleMap,
+  type SampleScope,
+  type SaveRequest,
+  type SaveResponse,
+  type SaveSampleResponse,
+  type SetSampleVersionRequest,
+  type StopCommand,
+  type StudioEventName,
+  type StudioStatus,
+  type UpdateSampleMetadataRequest,
 } from '../shared/protocol.ts';
 import { parseSampleYaml } from '../shared/sampleMetadata.ts';
 import { findChrome } from './chrome.ts';
@@ -56,6 +61,7 @@ import {
   ProjectError,
   renameProject,
 } from './projects.ts';
+import { parseRenderMetaHeader, parseStemList } from './renderOptions.ts';
 import {
   deleteSample as deleteStoredSample,
   initSample,
@@ -268,7 +274,6 @@ async function listSampleInfos(
  */
 async function buildSampleMap(
   baseUrl: string,
-  _activeFile: string | null,
   project: { projectName: string; dir: string } | null,
 ): Promise<SampleMap> {
   const map: SampleMap = { _base: `${baseUrl}/samples/` };
@@ -338,7 +343,7 @@ export function createStudioServer({
     string,
     {
       job: RenderJob;
-      resolve: (wav: ArrayBuffer) => void;
+      resolve: (result: { wav: ArrayBuffer; meta?: RenderMeta }) => void;
       reject: (err: Error) => void;
       timer: NodeJS.Timeout;
     }
@@ -442,10 +447,13 @@ export function createStudioServer({
   }
 
   app.get('/samples/strudel.json', async (c) => {
+    const renderId = c.req.query('renderId');
+    const activeFile = renderId
+      ? (pendingRenders.get(renderId)?.job.file ?? null)
+      : state.activeFile;
     const map = await buildSampleMap(
       `http://${host}:${port}`,
-      state.activeFile,
-      resolveActiveProjectSamples(state.activeFile),
+      resolveActiveProjectSamples(activeFile),
     );
     c.header('Access-Control-Allow-Origin', '*');
     c.header('Cache-Control', 'no-store');
@@ -901,16 +909,62 @@ export function createStudioServer({
     const rawDuration =
       typeof body.durationSec === 'number' && Number.isFinite(body.durationSec)
         ? body.durationSec
-        : 8;
-    const durationSec = Math.min(60, Math.max(0.5, rawDuration));
+        : DEFAULT_RENDER_DURATION_SEC;
+    const durationSec = Math.min(
+      MAX_RENDER_DURATION_SEC,
+      Math.max(MIN_RENDER_DURATION_SEC, rawDuration),
+    );
 
-    const prevActiveFile = state.activeFile;
-    if (resolvedFile) {
-      state.activeFile = resolvedFile;
+    let bars = body.bars;
+    if (bars !== undefined) {
+      if (
+        !bars ||
+        !Number.isInteger(bars.startBar) ||
+        !Number.isInteger(bars.endBar) ||
+        bars.startBar < 1 ||
+        bars.endBar < bars.startBar
+      ) {
+        return c.json<ErrorResponse>(
+          { ok: false, error: 'Invalid "bars" range' },
+          400,
+        );
+      }
+      bars = { startBar: bars.startBar, endBar: bars.endBar };
     }
 
+    let prerollBars: number | undefined;
+    if (body.prerollBars !== undefined) {
+      if (
+        typeof body.prerollBars !== 'number' ||
+        !Number.isInteger(body.prerollBars) ||
+        body.prerollBars < 0 ||
+        body.prerollBars > MAX_PREROLL_BARS
+      ) {
+        return c.json<ErrorResponse>(
+          {
+            ok: false,
+            error: `Invalid "prerollBars" (expected integer 0-${MAX_PREROLL_BARS})`,
+          },
+          400,
+        );
+      }
+      prerollBars = body.prerollBars;
+    }
+
+    const solo = parseStemList(body.solo);
+    const mute = parseStemList(body.mute);
+
     const id = String(++seq);
-    const job: RenderJob = { id, code, file: resolvedFile, durationSec };
+    const job: RenderJob = {
+      id,
+      code,
+      file: resolvedFile,
+      ...(!bars ? { durationSec } : {}),
+      ...(bars ? { bars } : {}),
+      ...(prerollBars !== undefined ? { prerollBars } : {}),
+      ...(solo.length > 0 ? { solo } : {}),
+      ...(mute.length > 0 ? { mute } : {}),
+    };
     const profileDir = await fs.mkdtemp(
       path.join(os.tmpdir(), 'ai-music-studio-render-'),
     );
@@ -939,47 +993,59 @@ export function createStudioServer({
       const chromePath = await findChrome();
       const renderUrl = `http://${host}:${port}/offline-renderer/?renderId=${encodeURIComponent(id)}`;
 
-      const wav = await new Promise<ArrayBuffer>((resolve, reject) => {
-        const timeoutMs = Math.max(
-          30000,
-          Math.ceil(durationSec * 1000) + 20000,
-        );
-        const timer = setTimeout(() => {
-          pendingRenders.delete(id);
-          reject(
-            new Error(
-              `Timed out waiting for headless render (${durationSec}s)`,
-            ),
+      const estSeconds = bars
+        ? Math.min(
+            MAX_RENDER_DURATION_SEC,
+            (bars.endBar - bars.startBar + 2) * 3,
+          )
+        : durationSec;
+      const result = await new Promise<{ wav: ArrayBuffer; meta?: RenderMeta }>(
+        (resolve, reject) => {
+          const timeoutMs = Math.max(
+            30000,
+            Math.ceil(estSeconds * 1000) + 20000,
           );
-        }, timeoutMs);
-        pendingRenders.set(id, { job, resolve, reject, timer });
+          const timer = setTimeout(() => {
+            pendingRenders.delete(id);
+            reject(
+              new Error(
+                `Timed out waiting for headless render (${Math.round(timeoutMs / 1000)}s)`,
+              ),
+            );
+          }, timeoutMs);
+          pendingRenders.set(id, { job, resolve, reject, timer });
 
-        chromeProc = spawn(
-          chromePath,
-          [
-            '--headless=new',
-            `--user-data-dir=${profileDir}`,
-            '--autoplay-policy=no-user-gesture-required',
-            '--no-first-run',
-            '--no-default-browser-check',
-            '--disable-gpu',
-            renderUrl,
-          ],
-          { stdio: 'ignore' },
-        );
-        chromeProc.on('error', (err) => {
-          clearTimeout(timer);
-          pendingRenders.delete(id);
-          reject(err);
-        });
-      });
-
-      return new Response(wav, {
-        status: 200,
-        headers: {
-          'Content-Type': 'audio/wav',
-          'Cache-Control': 'no-store',
+          chromeProc = spawn(
+            chromePath,
+            [
+              '--headless=new',
+              `--user-data-dir=${profileDir}`,
+              '--autoplay-policy=no-user-gesture-required',
+              '--no-first-run',
+              '--no-default-browser-check',
+              '--disable-gpu',
+              renderUrl,
+            ],
+            { stdio: 'ignore' },
+          );
+          chromeProc.on('error', (err) => {
+            clearTimeout(timer);
+            pendingRenders.delete(id);
+            reject(err);
+          });
         },
+      );
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'audio/wav',
+        'Cache-Control': 'no-store',
+      };
+      if (result.meta) {
+        headers['X-Render-Meta'] = JSON.stringify(result.meta);
+      }
+      return new Response(result.wav, {
+        status: 200,
+        headers,
       });
     } catch (err) {
       return c.json<ErrorResponse>(
@@ -989,9 +1055,6 @@ export function createStudioServer({
     } finally {
       if (chromeProc) chromeProc.kill('SIGTERM');
       await fs.rm(profileDir, { recursive: true, force: true }).catch(() => {});
-      if (resolvedFile && state.activeFile === resolvedFile) {
-        state.activeFile = prevActiveFile;
-      }
     }
   });
 
@@ -1025,7 +1088,8 @@ export function createStudioServer({
       contentType.includes('application/octet-stream')
     ) {
       const wav = await c.req.arrayBuffer();
-      entry.resolve(wav);
+      const meta = parseRenderMetaHeader(c.req.header('x-render-meta'));
+      entry.resolve({ wav, meta });
       return c.json({ ok: true });
     }
 

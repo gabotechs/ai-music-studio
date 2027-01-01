@@ -2,7 +2,7 @@
  * HTTP helpers used by the headless offline renderer to fetch jobs and report
  * rendered WAV bytes or errors back to the studio backend.
  */
-import type { RenderJob } from '../shared/protocol';
+import type { RenderJob, RenderMeta } from '../shared/protocol';
 
 /** Fetches a headless render job from `GET /render/:id/job`. */
 export async function fetchRenderJob(id: string): Promise<RenderJob> {
@@ -19,10 +19,15 @@ export async function fetchRenderJob(id: string): Promise<RenderJob> {
 export async function uploadRenderWav(
   id: string,
   wav: ArrayBuffer,
+  meta?: RenderMeta,
 ): Promise<void> {
+  const headers: Record<string, string> = { 'Content-Type': 'audio/wav' };
+  if (meta) {
+    headers['X-Render-Meta'] = JSON.stringify(meta);
+  }
   await fetch(`/render/${encodeURIComponent(id)}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'audio/wav' },
+    headers,
     body: wav,
   });
 }

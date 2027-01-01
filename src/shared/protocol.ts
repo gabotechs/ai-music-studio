@@ -4,6 +4,17 @@
  * standalone offline renderer (`src/offline-renderer/`).
  */
 
+export const MIN_RENDER_DURATION_SEC = 0.5;
+export const MAX_RENDER_DURATION_SEC = 120;
+export const DEFAULT_RENDER_DURATION_SEC = 8;
+export const MAX_PREROLL_BARS = 4;
+
+/** 1-indexed inclusive bar range (matching the studio timeline's `Cycle 1.1`). */
+export interface BarRange {
+  startBar: number;
+  endBar: number;
+}
+
 /** A single saved revision entry in a sample's `.yaml` sidecar. */
 export interface SampleVersionEntry {
   /** Monotonic version number (1 = original). */
@@ -43,8 +54,28 @@ export interface RenderJob {
   code: string;
   /** Workspace file path if loaded from disk, or `null` for inline code. */
   file: string | null;
-  /** Duration in seconds to render. */
+  /** Duration in seconds to render (ignored when `bars` is provided). */
+  durationSec?: number;
+  /** Optional 1-indexed inclusive bar range to render. */
+  bars?: BarRange;
+  /** Optional number of pre-roll bars before `bars.startBar`. */
+  prerollBars?: number;
+  /** Optional lane names or `orbit:<n>` selectors to solo. */
+  solo?: string[];
+  /** Optional lane names or `orbit:<n>` selectors to mute. */
+  mute?: string[];
+}
+
+/** Metadata describing an offline render result (returned in `X-Render-Meta`). */
+export interface RenderMeta {
+  bpm: number;
+  cps: number;
   durationSec: number;
+  bars?: BarRange;
+  prerollBars?: number;
+  solo?: string[];
+  mute?: string[];
+  activeLanes: string[];
 }
 
 /**
@@ -102,10 +133,16 @@ export interface RenderRequest {
   code?: string;
   /** Path to a `.strudel` file on disk. */
   file?: string;
-  /** Duration in seconds to record (default: 8). */
+  /** Duration in seconds to record (default: 8; ignored when `bars` is provided). */
   durationSec?: number;
-  /** Whether to mute speakers during capture (default: false). */
-  mute?: boolean;
+  /** Optional 1-indexed inclusive bar range to render (e.g. bars 9–12). */
+  bars?: BarRange;
+  /** Optional number of pre-roll bars before `bars.startBar` (0–4). */
+  prerollBars?: number;
+  /** Optional lane names or `orbit:<n>` selectors to solo. */
+  solo?: string[];
+  /** Optional lane names or `orbit:<n>` selectors to mute. */
+  mute?: string[];
 }
 
 /** Response body for `GET /file?path=...`. */

@@ -2,6 +2,7 @@
  * Pure data helpers for the Strudel timeline visualizer.
  */
 import type { StrudelHap } from '@strudel/web';
+import { laneNameForValue } from '../../shared/lane';
 
 export interface TimelineSourceLocation {
   start: number;
@@ -43,21 +44,6 @@ const LANE_PALETTE = [
   '#f472b6', // pink-400
   '#facc15', // yellow-400
 ];
-
-/** Computes the canonical timeline lane name for a Strudel hap's value object. */
-export function laneNameForValue(value: Record<string, unknown>): string {
-  const s =
-    typeof value.s === 'string' && value.s.trim() ? value.s.trim() : null;
-  const bank =
-    typeof value.bank === 'string' && value.bank.trim()
-      ? value.bank.trim()
-      : null;
-  if (bank && s) return `${bank}:${s}`;
-  if (s) return s;
-  if (value.note !== undefined || value.freq !== undefined) return 'synth';
-  if (value.n !== undefined) return 'pattern';
-  return 'event';
-}
 
 function labelForValue(value: Record<string, unknown>, lane: string): string {
   if (typeof value.note === 'string' || typeof value.note === 'number') {
