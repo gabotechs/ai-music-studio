@@ -20,6 +20,7 @@ import { type SSEStreamingApi, streamSSE } from 'hono/streaming';
 import type {
   CreateProjectRequest,
   CreateProjectResponse,
+  DeleteProjectResponse,
   DeleteSampleRequest,
   EngineAck,
   ErrorResponse,
@@ -28,6 +29,8 @@ import type {
   PlayRequest,
   ProjectsListResponse,
   ProjectTreeResponse,
+  RenameProjectRequest,
+  RenameProjectResponse,
   RenderJob,
   RenderRequest,
   SampleInfo,
@@ -45,7 +48,13 @@ import type {
 import { parseSampleYaml } from '../shared/sampleMetadata.ts';
 import { findChrome } from './chrome.ts';
 import { getStudioHomeDir } from './paths.ts';
-import { createProject, listProjects, ProjectError } from './projects.ts';
+import {
+  createProject,
+  deleteProject,
+  listProjects,
+  ProjectError,
+  renameProject,
+} from './projects.ts';
 import {
   deleteSample as deleteStoredSample,
   initSample,
@@ -679,6 +688,95 @@ export function createStudioServer({
       const project = await createProject(projectsDir, String(body.name ?? ''));
       return c.json<CreateProjectResponse>({ ok: true, project }, 201);
     } catch (err) {
+      if (err instanceof ProjectError) {
+        return c.json<ErrorResponse>(
+          { ok: false, error: err.message },
+          err.status,
+        );
+      }
+      return c.json<ErrorResponse>(
+        { ok: false, error: err instanceof Error ? err.message : String(err) },
+        500,
+      );
+    }
+  });
+
+  app.patch('/projects/:name', async (c) => {
+    const currentName = c.req.param('name');
+    const body = await c.req.json<RenameProjectRequest>();
+    const activeProject = resolveActiveProjectSamples(state.activeFile);
+    const isActive = activeProject?.projectName === currentName;
+    const prevActiveFile = state.activeFile;
+
+    if (isActive) {
+      watchActiveFile(null);
+    }
+
+    try {
+      const project = await renameProject(
+        projectsDir,
+        currentName,
+        String(body.name ?? ''),
+      );
+      if (isActive && prevActiveFile) {
+        const rel = path.relative(
+          path.join(projectsDir, currentName),
+          path.resolve(rootDir, prevActiveFile),
+        );
+        const nextActiveFile = path.join(projectsDir, project.name, rel);
+        state.activeFile = nextActiveFile;
+        watchActiveFile(nextActiveFile);
+        broadcast('samples-changed', { ts: Date.now() });
+      }
+      return c.json<RenameProjectResponse>({
+        ok: true,
+        previousName: currentName,
+        project,
+        activeFile: state.activeFile,
+      });
+    } catch (err) {
+      if (isActive && prevActiveFile) {
+        watchActiveFile(prevActiveFile);
+      }
+      if (err instanceof ProjectError) {
+        return c.json<ErrorResponse>(
+          { ok: false, error: err.message },
+          err.status,
+        );
+      }
+      return c.json<ErrorResponse>(
+        { ok: false, error: err instanceof Error ? err.message : String(err) },
+        500,
+      );
+    }
+  });
+
+  app.delete('/projects/:name', async (c) => {
+    const name = c.req.param('name');
+    const activeProject = resolveActiveProjectSamples(state.activeFile);
+    const isActive = activeProject?.projectName === name;
+    const prevActiveFile = state.activeFile;
+
+    if (isActive) {
+      watchActiveFile(null);
+    }
+
+    try {
+      await deleteProject(projectsDir, name);
+      if (isActive) {
+        state.activeFile = null;
+        lastSyncedCode = null;
+        broadcast('samples-changed', { ts: Date.now() });
+      }
+      return c.json<DeleteProjectResponse>({
+        ok: true,
+        deleted: name,
+        activeFile: state.activeFile,
+      });
+    } catch (err) {
+      if (isActive && prevActiveFile) {
+        watchActiveFile(prevActiveFile);
+      }
       if (err instanceof ProjectError) {
         return c.json<ErrorResponse>(
           { ok: false, error: err.message },

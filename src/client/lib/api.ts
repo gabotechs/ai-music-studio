@@ -4,12 +4,15 @@
 import type {
   CreateProjectRequest,
   CreateProjectResponse,
+  DeleteProjectResponse,
   DeleteSampleRequest,
   EngineAck,
   ErrorResponse,
   FileResponse,
   ProjectsListResponse,
   ProjectTreeResponse,
+  RenameProjectRequest,
+  RenameProjectResponse,
   RenderJob,
   SampleScope,
   SaveRequest,
@@ -147,6 +150,43 @@ export async function createProject(
     | null;
   if (!res.ok || !data?.ok) {
     throw new Error(data && !data.ok ? data.error : 'Failed to create project');
+  }
+  return data;
+}
+
+/** Renames an existing song project via `PATCH /projects/:name`. */
+export async function renameProject(
+  currentName: string,
+  body: RenameProjectRequest,
+): Promise<RenameProjectResponse> {
+  const res = await fetch(`/projects/${encodeURIComponent(currentName)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => null)) as
+    | RenameProjectResponse
+    | ErrorResponse
+    | null;
+  if (!res.ok || !data?.ok) {
+    throw new Error(data && !data.ok ? data.error : 'Failed to rename project');
+  }
+  return data;
+}
+
+/** Permanently deletes an existing song project via `DELETE /projects/:name`. */
+export async function deleteProject(
+  name: string,
+): Promise<DeleteProjectResponse> {
+  const res = await fetch(`/projects/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
+  });
+  const data = (await res.json().catch(() => null)) as
+    | DeleteProjectResponse
+    | ErrorResponse
+    | null;
+  if (!res.ok || !data?.ok) {
+    throw new Error(data && !data.ok ? data.error : 'Failed to delete project');
   }
   return data;
 }

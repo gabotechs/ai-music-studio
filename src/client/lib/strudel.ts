@@ -236,6 +236,14 @@ export async function validatePatch(code: string): Promise<void> {
   scheduleTimelineAnalysis(code, lastEvaluatedPattern);
 }
 
+/** Clears the cached evaluated pattern and resets timeline visualization. */
+export function clearActivePattern(): void {
+  lastEvaluatedPattern = null;
+  lastEvaluatedCode = '';
+  parkedCycle = 0;
+  scheduleTimelineAnalysis('', null);
+}
+
 /** Silences active Strudel playback (`hush()`) and resets the playhead to cycle 0. */
 export function stopPlayback(): string {
   parkedCycle = 0;

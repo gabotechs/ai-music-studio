@@ -10,6 +10,7 @@ import { fetchTrackFile, saveTrackFile, sendAck } from '../lib/api';
 import { setActiveMixerFile } from '../lib/mixerStore';
 import {
   bootStrudel,
+  clearActivePattern,
   ensureAudio,
   getAudioState,
   pausePlayback,
@@ -37,6 +38,8 @@ export interface StudioEngineState {
   handleResume: () => Promise<void>;
   handleStop: () => Promise<void>;
   handleOpenFile: (filePath: string) => Promise<void>;
+  handleRelocateActiveFile: (filePath: string) => Promise<void>;
+  handleCloseFile: () => Promise<void>;
   handleRefreshSamples: () => Promise<string[]>;
   handleEditorChange: (value: string) => void;
 }
@@ -338,6 +341,52 @@ export function useStudioEngine(
     });
   }
 
+  async function handleRelocateActiveFile(nextFilePath: string) {
+    activeFileRef.current = nextFilePath;
+    setActiveFile(nextFilePath);
+    window.history.replaceState(
+      null,
+      '',
+      `/?file=${encodeURIComponent(nextFilePath)}`,
+    );
+    const samples = await refreshLocalSamples();
+    setLocalSamples(samples);
+    await sendAck({
+      id: 'ui-rename',
+      ok: true,
+      audioState: getAudioState(),
+      playing: status === 'playing',
+      activeFile: nextFilePath,
+      localSamples: samples,
+    });
+  }
+
+  async function handleCloseFile() {
+    if (status === 'playing') {
+      const audio = stopPlayback();
+      setAudioState(audio);
+      setStatus('stopped');
+    }
+    activeFileRef.current = null;
+    setActiveFile(null);
+    savedCodeRef.current = '';
+    editorRef.current?.setValue('', { clearHistory: true });
+    editorRef.current?.setError(null);
+    setDirty(false);
+    clearActivePattern();
+    window.history.replaceState(null, '', '/');
+    const samples = await refreshLocalSamples();
+    setLocalSamples(samples);
+    await sendAck({
+      id: 'ui-close',
+      ok: true,
+      audioState: getAudioState(),
+      playing: false,
+      activeFile: null,
+      localSamples: samples,
+    });
+  }
+
   async function handleRefreshSamples() {
     const samples = await refreshLocalSamples();
     setLocalSamples(samples);
@@ -369,6 +418,8 @@ export function useStudioEngine(
     handleResume,
     handleStop,
     handleOpenFile,
+    handleRelocateActiveFile,
+    handleCloseFile,
     handleRefreshSamples,
     handleEditorChange,
   };

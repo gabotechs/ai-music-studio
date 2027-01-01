@@ -7,9 +7,9 @@ import path from 'node:path';
 import type { ProjectSummary } from '../shared/protocol.ts';
 
 export class ProjectError extends Error {
-  status: 400 | 409;
+  status: 400 | 404 | 409;
 
-  constructor(message: string, status: 400 | 409) {
+  constructor(message: string, status: 400 | 404 | 409) {
     super(message);
     this.name = 'ProjectError';
     this.status = status;
@@ -23,6 +23,74 @@ export function slugifyProjectName(rawName: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9-_]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Resolves a single project folder name strictly inside `projectsDir`,
+ * rejecting empty, hidden, or path-traversal names.
+ */
+function resolveSafeProjectDir(projectsDir: string, name: string): string {
+  const trimmed = name.trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith('.') ||
+    trimmed.includes('/') ||
+    trimmed.includes('\\')
+  ) {
+    throw new ProjectError(`Invalid project name: "${name}"`, 400);
+  }
+  const resolvedRoot = path.resolve(projectsDir);
+  const projectDir = path.resolve(resolvedRoot, trimmed);
+  if (path.dirname(projectDir) !== resolvedRoot) {
+    throw new ProjectError(`Invalid project name: "${name}"`, 400);
+  }
+  return projectDir;
+}
+
+/** Reads summary metadata (entry file, track count, mtime) for a single project folder. */
+async function readProjectSummary(
+  projectsDir: string,
+  name: string,
+): Promise<ProjectSummary> {
+  const projectDir = path.join(projectsDir, name);
+  let tracks: string[] = [];
+  let updatedAt = 0;
+
+  try {
+    const dirStat = await fs.stat(projectDir);
+    updatedAt = dirStat.mtimeMs;
+  } catch {
+    // Ignore stat errors
+  }
+
+  try {
+    const files = await fs.readdir(projectDir, { withFileTypes: true });
+    tracks = files
+      .filter((f) => f.isFile() && f.name.endsWith('.strudel'))
+      .map((f) => f.name)
+      .sort((a, b) => a.localeCompare(b));
+
+    for (const track of tracks) {
+      try {
+        const stat = await fs.stat(path.join(projectDir, track));
+        if (stat.mtimeMs > updatedAt) updatedAt = stat.mtimeMs;
+      } catch {
+        // Ignore stat errors
+      }
+    }
+  } catch {
+    // Ignore unreadable directories
+  }
+
+  const entryName = tracks.includes('track.strudel')
+    ? 'track.strudel'
+    : (tracks[0] ?? null);
+  return {
+    name,
+    entryFile: entryName ? path.join(projectDir, entryName) : null,
+    trackCount: tracks.length,
+    updatedAt,
+  };
 }
 
 /**
@@ -42,46 +110,7 @@ export async function listProjects(
   const projects: ProjectSummary[] = [];
   for (const entry of entries) {
     if (entry.name.startsWith('.') || !entry.isDirectory()) continue;
-
-    const projectDir = path.join(projectsDir, entry.name);
-    let tracks: string[] = [];
-    let updatedAt = 0;
-
-    try {
-      const dirStat = await fs.stat(projectDir);
-      updatedAt = dirStat.mtimeMs;
-    } catch {
-      // Ignore stat errors
-    }
-
-    try {
-      const files = await fs.readdir(projectDir, { withFileTypes: true });
-      tracks = files
-        .filter((f) => f.isFile() && f.name.endsWith('.strudel'))
-        .map((f) => f.name)
-        .sort((a, b) => a.localeCompare(b));
-
-      for (const track of tracks) {
-        try {
-          const stat = await fs.stat(path.join(projectDir, track));
-          if (stat.mtimeMs > updatedAt) updatedAt = stat.mtimeMs;
-        } catch {
-          // Ignore stat errors
-        }
-      }
-    } catch {
-      // Ignore unreadable directories
-    }
-
-    const entryName = tracks.includes('track.strudel')
-      ? 'track.strudel'
-      : (tracks[0] ?? null);
-    projects.push({
-      name: entry.name,
-      entryFile: entryName ? path.join(projectDir, entryName) : null,
-      trackCount: tracks.length,
-      updatedAt,
-    });
+    projects.push(await readProjectSummary(projectsDir, entry.name));
   }
 
   return projects.sort(
@@ -102,10 +131,7 @@ export async function createProject(
     throw new ProjectError(`Invalid project name: "${rawName}"`, 400);
   }
 
-  const projectDir = path.resolve(projectsDir, slug);
-  if (!projectDir.startsWith(path.resolve(projectsDir) + path.sep)) {
-    throw new ProjectError(`Invalid project name: "${rawName}"`, 400);
-  }
+  const projectDir = resolveSafeProjectDir(projectsDir, slug);
 
   try {
     await fs.access(projectDir);
@@ -134,4 +160,73 @@ export async function createProject(
     trackCount: 1,
     updatedAt: Date.now(),
   };
+}
+
+/**
+ * Renames an existing song project folder under `projectsDir`.
+ * Returns the updated `ProjectSummary`.
+ */
+export async function renameProject(
+  projectsDir: string,
+  currentName: string,
+  rawNewName: string,
+): Promise<ProjectSummary> {
+  const currentDir = resolveSafeProjectDir(projectsDir, currentName);
+  const resolvedCurrentName = path.basename(currentDir);
+
+  let currentStat: Awaited<ReturnType<typeof fs.lstat>>;
+  try {
+    currentStat = await fs.lstat(currentDir);
+  } catch {
+    throw new ProjectError(`Project not found: ${resolvedCurrentName}`, 404);
+  }
+  if (!currentStat.isDirectory() || currentStat.isSymbolicLink()) {
+    throw new ProjectError(`Project not found: ${resolvedCurrentName}`, 404);
+  }
+
+  const newSlug = slugifyProjectName(rawNewName);
+  if (!newSlug) {
+    throw new ProjectError(`Invalid project name: "${rawNewName}"`, 400);
+  }
+
+  const newDir = resolveSafeProjectDir(projectsDir, newSlug);
+  if (newSlug === resolvedCurrentName) {
+    return readProjectSummary(projectsDir, resolvedCurrentName);
+  }
+
+  const existingEntries = await fs.readdir(projectsDir).catch(() => []);
+  const conflicting = existingEntries.find(
+    (entry) =>
+      entry !== resolvedCurrentName &&
+      entry.toLowerCase() === newSlug.toLowerCase(),
+  );
+  if (conflicting) {
+    throw new ProjectError(`Project already exists: ${newSlug}`, 409);
+  }
+
+  await fs.rename(currentDir, newDir);
+  return readProjectSummary(projectsDir, newSlug);
+}
+
+/**
+ * Permanently deletes a song project folder and all its contents under `projectsDir`.
+ */
+export async function deleteProject(
+  projectsDir: string,
+  name: string,
+): Promise<void> {
+  const projectDir = resolveSafeProjectDir(projectsDir, name);
+  const resolvedName = path.basename(projectDir);
+
+  let stat: Awaited<ReturnType<typeof fs.lstat>>;
+  try {
+    stat = await fs.lstat(projectDir);
+  } catch {
+    throw new ProjectError(`Project not found: ${resolvedName}`, 404);
+  }
+  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+    throw new ProjectError(`Project not found: ${resolvedName}`, 404);
+  }
+
+  await fs.rm(projectDir, { recursive: true, force: true });
 }
