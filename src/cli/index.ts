@@ -10,6 +10,7 @@ import { registerRenderCommand } from './commands/render.ts';
 import { registerSampleCommand } from './commands/sample.ts';
 import { registerStatusCommand } from './commands/status.ts';
 import { registerStopCommand } from './commands/stop.ts';
+import { registerWavCommand } from './commands/wav.ts';
 
 const program = new Command();
 
@@ -24,6 +25,7 @@ registerStopCommand(program);
 registerStatusCommand(program);
 registerRenderCommand(program);
 registerSampleCommand(program);
+registerWavCommand(program);
 registerMidiCommand(program);
 
 program.parseAsync(process.argv).catch((err) => {
