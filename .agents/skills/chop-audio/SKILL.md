@@ -86,9 +86,9 @@ ffmpeg -y -ss 30.0 -t 0.46875 -i projects/<song-slug>/reference/source.wav \
   -ar 44100 projects/<song-slug>/samples/hook.wav
 ```
 
-## 5. Use in Strudel
+## 5. Use in Strudel & Audition with the Human
 
-Play the chopped bank or one-shot directly in `projects/<song-slug>/track.strudel`:
+Play the chopped bank or one-shot directly in `track.strudel`:
 
 ```js
 // Sequence slices from a bank
@@ -97,4 +97,5 @@ s('vocal:0 vocal:1 vocal:2 vocal:3').gain(0.75);
 // Trigger a one-shot
 s('~ hook ~ hook').gain(0.7);
 ```
-Then save `projects/<song-slug>/track.strudel` — the running studio watches the file, reloads `/samples/strudel.json` automatically, and you can verify evaluation with `npm run studio:status`.
+
+Save the sample(s) and `track.strudel` (the running studio watches the files and live-reloads `/samples/strudel.json` automatically), check `ai-music-studio status` for evaluation errors, and **prompt the human to listen in the Studio UI** and confirm the chops sound right before committing or layering more parts.

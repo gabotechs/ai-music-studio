@@ -90,6 +90,6 @@ git -C ~/.ai-music-studio/projects/<project> checkout main
 ## 4. Recommended Agent Workflow
 
 1. Check the active project with `ai-music-studio status`.
-2. Process audio edits into a temporary `.wav`, verify with **`verify-sample`** (and tune melodic samples to `C2` / `65.41 Hz`), then save into the project with `ai-music-studio sample save <id> /tmp/processed.wav -p <activeProject> -d "..."`.
-3. Edit `track.strudel` freely (saving updates only the working copy).
-4. Once a milestone sounds good, commit tracks and/or samples with a clear `git commit -m "..."` message.
+2. Prep audio edits into a temporary `.wav` (check `silent`/`clipping` with `wav info`, normalize with `wav normalize`, tune melodic instruments to `C2` via `wav peaks`), then save into the working tree with `ai-music-studio sample save <id> /tmp/processed.wav -p <activeProject> -d "..."`.
+3. **Prompt the human to audition** the saved sample(s) or updated `track.strudel` in the Studio UI. Saving updates only the working tree and live-reloads the UI without creating a commit.
+4. Iterate quickly on their feedback, and **only commit with `git commit -m "..."` once the human gives the green light**.

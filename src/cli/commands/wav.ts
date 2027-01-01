@@ -27,8 +27,6 @@ const NOTES = [
 const ENVELOPE_BARS = ' ▁▂▃▄▅▆▇█';
 const ENVELOPE_WIDTH = 36;
 
-export type WavStatus = 'PASS' | 'WARN' | 'FAIL';
-
 export type SpectrumBands = AudioSpectrumBands;
 
 export interface WavInfoReport {
@@ -40,6 +38,8 @@ export interface WavInfoReport {
   peakDb: number;
   rmsDb: number;
   crestDb: number;
+  clipping: boolean;
+  silent: boolean;
   startMs: number;
   peakMs: number;
   attack85Ms: number;
@@ -48,8 +48,6 @@ export interface WavInfoReport {
   bands: SpectrumBands;
   centroidHz: number;
   zcrHz: number;
-  warnings: string[];
-  status: WavStatus;
 }
 
 export interface SpectralPeakEntry {
@@ -355,6 +353,8 @@ export function inspectWavInfoBuffer(
       peakDb: -120,
       rmsDb: -120,
       crestDb: 0,
+      clipping: false,
+      silent: true,
       startMs: 0,
       peakMs: 0,
       attack85Ms: 0,
@@ -363,8 +363,6 @@ export function inspectWavInfoBuffer(
       bands: { sub: 0, low: 0, mid: 0, high: 0, air: 0 },
       centroidHz: 0,
       zcrHz: 0,
-      warnings: ['Audio is empty or severely truncated (< 5 ms)'],
-      status: 'FAIL',
     };
   }
 
@@ -375,33 +373,8 @@ export function inspectWavInfoBuffer(
   const zcrHz = (zcrCount / mono.length) * (sampleRate / 2);
 
   const timing = measureEnvelopeTimestamps(mono, sampleRate);
-  const { peakDb, rmsDb, crestDb, bands, centroidHz } = computeAudioMetrics(
-    mono,
-    sampleRate,
-  );
-
-  const warnings: string[] = [];
-  let status: WavStatus = 'PASS';
-
-  if (durationSec < 0.02) {
-    warnings.push(
-      `Very short duration (${Math.round(durationSec * 1000)} ms) — likely over-cropped`,
-    );
-    status = 'FAIL';
-  }
-  if (peakDb < -45) {
-    warnings.push(`Effectively silent (peak ${peakDb.toFixed(1)} dBFS)`);
-    status = 'FAIL';
-  } else if (peakDb < -20) {
-    warnings.push(
-      `Too quiet (peak ${peakDb.toFixed(1)} dBFS) — normalize before use`,
-    );
-    if (status === 'PASS') status = 'WARN';
-  }
-  if (peakDb >= -0.3) {
-    warnings.push(`Clipping / near-0 dBFS (peak ${peakDb.toFixed(1)} dBFS)`);
-    if (status === 'PASS') status = 'WARN';
-  }
+  const { peakDb, rmsDb, crestDb, clipping, silent, bands, centroidHz } =
+    computeAudioMetrics(mono, sampleRate);
 
   return {
     path: label,
@@ -412,24 +385,29 @@ export function inspectWavInfoBuffer(
     peakDb: round(peakDb, 1),
     rmsDb: round(rmsDb, 1),
     crestDb: round(crestDb, 1),
+    clipping,
+    silent,
     ...timing,
     envelope: buildAsciiEnvelope(mono),
     bands,
     centroidHz,
     zcrHz: Math.round(zcrHz),
-    warnings,
-    status,
   };
 }
 
 export function formatWavInfo(r: WavInfoReport): string {
   const chLabel =
     r.channels === 1 ? 'mono' : r.channels === 2 ? 'stereo' : `${r.channels}ch`;
+  const flags: string[] = [];
+  if (r.silent) flags.push('silent');
+  if (r.clipping) flags.push('clipping');
+  const flagSuffix = flags.length > 0 ? ` [${flags.join(', ')}]` : '';
+
   const lines = [
     `=== ${r.path} ===`,
     `Duration: ${r.durationSec.toFixed(3)}s | ${r.sampleRate}Hz ${r.bitsPerSample}-bit ${chLabel}`,
     `Timing:   start(-40dB)=${r.startMs}ms | peak=${r.peakMs}ms (85%=${r.attack85Ms}ms) | end(-50dB)=${r.endMs}ms`,
-    `Volume:   Peak ${r.peakDb >= 0 ? '+' : ''}${r.peakDb.toFixed(1)} dBFS | RMS ${r.rmsDb >= 0 ? '+' : ''}${r.rmsDb.toFixed(1)} dBFS | Crest ${r.crestDb.toFixed(1)} dB`,
+    `Volume:   Peak ${r.peakDb >= 0 ? '+' : ''}${r.peakDb.toFixed(1)} dBFS | RMS ${r.rmsDb >= 0 ? '+' : ''}${r.rmsDb.toFixed(1)} dBFS | Crest ${r.crestDb.toFixed(1)} dB${flagSuffix}`,
     `Envelope: |${r.envelope}|`,
   ];
   if (r.durationSec > 0 && r.envelope !== '(empty)') {
@@ -440,10 +418,6 @@ export function formatWavInfo(r: WavInfoReport): string {
   lines.push(
     `Spectrum: Sub ${r.bands.sub.toFixed(1)}% | Low ${r.bands.low.toFixed(1)}% | Mid ${r.bands.mid.toFixed(1)}% | High ${r.bands.high.toFixed(1)}% | Air ${r.bands.air.toFixed(1)}% | Centroid ${r.centroidHz} Hz | ZCR ${r.zcrHz} Hz`,
   );
-  for (const w of r.warnings) {
-    lines.push(`Warning:  ${w}`);
-  }
-  lines.push(`Status:   ${r.status}`);
   return lines.join('\n');
 }
 
@@ -776,10 +750,6 @@ export function registerWavCommand(program: Command): void {
           );
         } else {
           console.log(reports.map(formatWavInfo).join('\n\n'));
-        }
-
-        if (reports.some((r) => r.status === 'FAIL')) {
-          process.exitCode = 1;
         }
       },
     );

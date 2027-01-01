@@ -1,12 +1,14 @@
 ---
 
 name: musicgpt
-description: Generate local .wav audio from text, lyrics, or reference audio prompts and inspect or ask semantic questions about .wav files using the local `musicgpt` CLI. Use when synthesizing custom loops, vocals, textures, one-shots, or audio-conditioned remixes, or when perceptually analyzing rendered tracks, reference audio, or samples with Audio/Music Flamingo.
+description: Generate local .wav audio from text, lyrics, or reference audio prompts using the local `musicgpt` CLI. Use when synthesizing custom loops, vocals, textures, one-shots, or audio-conditioned remixes.
 ---
 
 # MusicGPT
 
-Use the local **`musicgpt`** CLI (assumed pre-installed on `PATH`) to generate `.wav` audio from prompts and run perceptual Q&A (`musicgpt ask`) on `.wav` files.
+Use the local **`musicgpt`** CLI (assumed pre-installed on `PATH`) to generate `.wav` audio from text, lyrics, or reference audio prompts.
+
+> **Humans judge sound:** Do **not** use `musicgpt ask` to judge whether generated samples, one-shots, or mixes sound good. Do quick deterministic prep (trim, tune to `C2`, normalize), save to the project working tree, and prompt the human to listen in the Studio UI.
 
 ## 1. Check Models First
 
@@ -39,32 +41,14 @@ musicgpt "indie synth pop, airy female vocals, 124 bpm" \
 
 Key flags: `-m/--model`, `-s/--secs` (default `10`), `-o/--output`, `-a/--audio` (WAV or `-` for stdin), `--strength`, `--lyrics`, `--seed`, `--backend` (`best|cpu|metal|cuda|vulkan`), `--low-mem`, `-v/--verbose`.
 
-### Prompting & Post-Processing Tips (From Practice)
+### Prompting & Fast Human-in-the-Loop Workflow
 
-- **Always include negative constraints** (`"no drums, no bass, no other instruments"`, `"acapella voice only"`) so generated stems stay isolated.
-- **For playable pitched instruments**, explicitly prompt `"one single monophonic <instrument> note C3, pure fundamental pitch, short decay into silence, no chords"` — without `"monophonic ... no chords"`, models often output a dyad/chord. Verify with **`sample-instrument`** (`ai-music-studio wav peaks`) and tune the `.wav` to `C2` (`65.41 Hz`) before committing.
-- **Expect `0.0 dBFS` peaks and extra tail**: trim silence/tails, apply short edge fades, and normalize to `-1.5` to `-3 dBFS`, then verify with **`verify-sample`** before saving via `ai-music-studio sample save ...` and committing with Git.
-- **Slicing tempo-locked loops**: `stable-audio-3-medium` tracks requested BPM closely, but bar 1 can have a slight pickup — inspect onsets and slice an exact 2-bar window (`(60 / BPM) * 8`) starting on bar 2 for tight `.loopAt(2)` playback. Resample `magenta-rt2-*` outputs from 48 kHz to 44.1 kHz if needed.
+- **Include negative constraints** (`"no drums, no bass, no other instruments"`, `"acapella voice only"`) so generated stems stay isolated.
+- **For playable pitched instruments**, explicitly prompt `"one single monophonic <instrument> note C3, pure fundamental pitch, short decay into silence, no chords"`. Measure `f0` with **`sample-instrument`** (`ai-music-studio wav peaks`) and tune the `.wav` to `C2` (`65.41 Hz`).
+- **Trim, normalize, save, then ask the human**: raw generations often peak at `0.0 dBFS` with extra tail. Trim silence/tails, apply short edge fades, normalize with `ai-music-studio wav normalize --peak -1.5`, save to the project working tree with `ai-music-studio sample save`, and **prompt the human to audition it in the Studio UI** before committing or moving on.
+- **Slicing tempo-locked loops**: `stable-audio-3-medium` tracks requested BPM closely, but bar 1 can have a slight pickup — slice an exact 2-bar window (`(60 / BPM) * 8`) starting on bar 2 for tight `.loopAt(2)` playback. Resample `magenta-rt2-*` outputs from 48 kHz to 44.1 kHz if needed.
 
-## 3. Ask Questions About Audio (`musicgpt ask`)
-
-Accepts `.wav` files or WAV bytes on stdin (`-`). Prints the answer to stdout.
-
-```sh
-# Perceptual mix critique of an offline render (from render-audio)
-musicgpt ask /tmp/render-drop.wav \
-  "Describe the instruments, mood, and mix balance between drums, bass, chords, and vocals." \
-  --max-tokens 160
-
-# Pipe non-WAV audio via ffmpeg
-ffmpeg -v error -i clip.mp3 -f wav - | musicgpt ask - "Transcribe the vocals and describe the tone."
-```
-
-Key flags: `-m/--model` (`audio-flamingo-next` default, or `music-flamingo-2601`), `--max-tokens`, `--seed`, `--backend`, `-v/--verbose`.
-
-> **Trust DSP over `ask` for hard metrics:** `audio-flamingo-next` is great for perceptual mix balance, bleed checks, and transcription, but it can mislabel genre, tempo, or short isolated one-shots/sub-bass timbres. Always pair `musicgpt ask` with **`verify-sample`** and **`audio-analysis`** (`analyze.py`) for exact BPM, pitch, clipping, and spectral balance.
-
-## 4. Model Quick Reference
+## 3. Model Quick Reference
 
 | Model                              | Role     | Size          | Notes                                                                    |
 | ---------------------------------- | -------- | ------------- | ------------------------------------------------------------------------ |
@@ -73,7 +57,5 @@ Key flags: `-m/--model` (`audio-flamingo-next` default, or `music-flamingo-2601`
 | `magenta-rt2-small` / `base`       | Generate | ~1.3 / 3.7 GB | 48 kHz streaming + `--audio`                                             |
 | `ace-music-v1-flash`               | Generate | ~4.9 GB       | Streaming vocals (`--lyrics`); use `--low-mem`                           |
 | `ace-step-1.5-turbo`               | Generate | ~6.2 GB       | Multilingual vocals (`--lyrics`) + `--audio` cover mode; use `--low-mem` |
-| `audio-flamingo-next` _(default)_  | Ask      | ~5.5 GB       | General audio Q&A & transcription (up to 30 min)                         |
-| `music-flamingo-2601`              | Ask      | ~9.3 GB       | Music-specialized analysis (up to 20 min)                                |
 
 Change defaults with `musicgpt models default <model-slug>` (persists to `~/.musicgpt/config.json`).

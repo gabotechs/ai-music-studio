@@ -1,45 +1,52 @@
 ---
 
 name: verify-sample
-description: Verify edited or recorded audio samples for adequate volume, audibility, intended sound character, and pitch calibration before committing them.
+description: Run deterministic sanity checks (silence, clipping, duration, pitch calibration) on new or edited .wav samples, save them to the project working tree, and prompt the human to audition them in the Studio UI before committing.
 ---
 
-# Verify Sample
+# Verify Sample (Human-in-the-Loop)
 
-**Always run this skill after generating (`musicgpt`), processing, or recording any `.wav` sample** (trimming, normalizing, filtering, pitching, or chopping) and **before committing it**. Never assume an `ffmpeg` or `musicgpt` command produced a ready-to-use sample just because it exited with code `0` — raw generations often clip at `0.0 dBFS` with extra tails, contain chords/double-hits, or suffer from aggressive filters like `silenceremove` silently truncating an attack.
+**Humans judge sound — agents never do.** Agents have no ears and must not run heuristic scripts or perceptual AI judges to decide whether a sample or mix "sounds good." Your job is to do fast, deterministic technical prep, save the candidate into the project working tree, and **prompt the human to listen and give the green light**.
 
-> **Versioning & metadata:** See the **`sample-versioning`** skill (`.agents/skills/sample-versioning/SKILL.md`) for the source of truth on on-disk layout (`<id>.wav` + `<id>.yaml`), metadata sidecars, saving samples with `ai-music-studio sample save`, and committing/reverting project tracks & samples with Git. Always process edits into a temporary `.wav`, verify it with this skill, and only save/commit once it passes.
+> **Saving vs. committing:** See the **`sample-versioning`** skill (`.agents/skills/sample-versioning/SKILL.md`). Saving with `ai-music-studio sample save` writes `<id>.wav` + `<id>.yaml` to the working tree and immediately pushes the sample into the Studio UI sidebar without creating a Git commit.
 
 ---
 
-## Verify a Sample (`ai-music-studio wav info` & `wav peaks`)
+## Fast Iteration Loop
 
-Run the built-in deterministic CLI helpers on one or more `.wav` files (typically your temporary processed `.wav` before saving/committing, or existing `.wav` files in a project):
+Keep loops short — prep 1–3 samples at a time and check in with the human right away instead of silently regenerating and self-grading.
 
-```sh
-ai-music-studio wav info /path/to/processed.wav
-ai-music-studio wav peaks /path/to/processed.wav   # for pitched/melodic samples
-```
+### 1. Deterministic Mechanical Check Only
 
-Or inspect all `.wav` files in a project's samples directory at once:
+Run the factual CLI helpers on your temporary processed `.wav` to catch broken exports and calibrate pitch:
 
 ```sh
-ai-music-studio wav info ~/.ai-music-studio/projects/<project>/samples/*.wav
+ai-music-studio wav info /tmp/candidate.wav
+ai-music-studio wav peaks /tmp/candidate.wav   # for pitched/melodic instruments
 ```
 
-### What to Check in the Output
+Only check hard technical facts:
 
-1. **Status (`PASS` / `WARN` / `FAIL`)** _(objective level/duration checks only)_:
-   - `FAIL` if empty, truncated (`< 20 ms`), or effectively silent (`peak < -45 dBFS`). **Do not commit** — discard the temporary `.wav` and retry with gentler parameters (or revert to a previous version per `sample-versioning`).
-   - `WARN` if too quiet (`peak < -20 dBFS`) or clipping (`peak >= -0.3 dBFS`). Use `ai-music-studio wav normalize <in> --peak -1.5 -o <out>` for exact 1-pass peak normalization.
-2. **Volume, Timing & Envelope**:
-   - Target peak around `-6 dBFS` to `-1 dBFS` for one-shots.
-   - Check `Timing:` (`start`, `peak`, `85%`, `end`) and the timestamped `Envelope:` to confirm the attack isn't sluggish or clipped and there aren't unwanted secondary hits or long silent tails.
-3. **Sound Character (`Spectrum` & `Centroid`)**:
-   - **Kick / Bass**: Energy concentrated in `Sub` + `Low` (`< 300 Hz`), low centroid.
-   - **Hi-hat / Shaker**: Energy concentrated in `High` + `Air` (`> 2 kHz`), high ZCR and centroid.
-   - **Clap / Snare**: Balanced `Mid` + `High` with a sharp transient (high crest factor).
-4. **Pitch & Harmonic Purity (`wav peaks`)**:
-   - For tonal/melodic samples, inspect the deduplicated harmonic table (`Peaks:`) and time slices (`Slices:`) to confirm a clean single-note harmonic series rooted at **`C2` (`~65.41 Hz`, `-> C2 ratio ≈ 1.000`)** with no clashing non-harmonic dyads.
-   - **Always pitch-tune the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) before committing** — never rely on `.transpose(...)` in `.strudel`, because switching between sample versions in the UI will break tuning if versions don't share the same root pitch.
-   - Include the verified root pitch (`C2`) in the sample description (`-d`) and Git commit message when committing.
+- **Not empty / not silent**: confirm `durationSec` is sensible and `silent` is `false`.
+- **Not clipping & sensible headroom**: normalize with `ai-music-studio wav normalize /tmp/candidate.wav --peak -1.5 -o /tmp/candidate-norm.wav` if peak is too hot (`>= -0.3 dBFS`) or too quiet (`< -18 dBFS`).
+- **Pitch-calibrated to `C2` (`65.41 Hz`)** for melodic/bass instruments: use the `-> C2 ratio` from `wav peaks` to pitch-shift the `.wav` itself to `C2` (see **`sample-instrument`**) rather than using `.transpose(...)` in `.strudel`.
+
+Do **not** write Python DSP scripts or call `musicgpt ask` to judge timbre, realism, or musical quality.
+
+### 2. Save to the Working Tree & Prompt the Human to Listen
+
+Save the prepared `.wav` into the project so it appears live in the Studio UI:
+
+```sh
+ai-music-studio sample save <id> /tmp/candidate-norm.wav -p <project> -d "<short description, include C2 if pitched>"
+```
+
+Then **stop and ask the human to audition it** in the **Project Samples** sidebar (or in live playback) and give feedback:
+
+- Tell them which sample ID(s) were saved and what they're meant to be.
+- Ask how they sound and whether to keep/commit them, tweak trim/tuning/EQ, or regenerate with a different prompt.
+
+### 3. Wait for the Human's Green Light
+
+- **If the human wants changes:** iterate quickly on that specific feedback and re-save to the working tree for another quick listen.
+- **Only commit with `git` once the human approves the sound** (or explicitly asks to commit).

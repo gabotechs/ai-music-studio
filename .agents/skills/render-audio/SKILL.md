@@ -1,16 +1,16 @@
 ---
 
 name: render-audio
-description: Render a Strudel track, a specific bar range, soloed/muted lanes or orbits, or an inline snippet offline to a local .wav file via headless Chrome + OfflineAudioContext so you can inspect, analyze, or listen without interrupting live playback.
+description: Render a Strudel track, a specific bar range, soloed/muted lanes or orbits, or an inline snippet offline to a local .wav file via headless Chrome + OfflineAudioContext to export audio or verify basic level facts (non-silent, non-clipping) without interrupting live playback.
 ---
 
-# Render Audio (Headless Offline Inspection)
+# Render Audio (Headless Offline Export & Sanity Check)
 
 Render any `.strudel` track, exact bar range, isolated lane/orbit, or inline snippet to `.wav` using Strudel's `OfflineAudioContext` in headless Chrome.
 
 - **Faster than real-time** (offline rendering via standalone `/offline-renderer/`)
 - **Bar-accurate** — jump straight to `--bars 9-12` (1-indexed, matching the studio timeline's `Cycle 1.1`) with automatic 1-bar warm-up pre-roll trimmed cleanly so `startBar` begins at `t = 0.000s`
-- **Built-in audio metrics** — every render returns deterministic `metrics` (`peakDb`, `rmsDb`, `crestDb`, `clipping`, `silent`, `centroidHz`, and 5-band `bands`) straight in the JSON output so you can spot clipping, silence, or low-end imbalance without an extra pass
+- **Built-in raw audio metrics** — every render returns deterministic `metrics` (`peakDb`, `rmsDb`, `crestDb`, `clipping`, `silent`, `centroidHz`, and 5-band `bands`) straight in the JSON output so you can immediately catch hard silence or clipping without an extra pass
 - **Lane/orbit isolation** — `--solo` and `--mute` filter individual lanes or `orbit:<n>` groups using the real track arrangement and master chain
 - **Non-disruptive** — never stops or interrupts whatever is playing in the studio UI
 - **Standalone** — works even if the studio server or browser UI is not running
@@ -92,11 +92,7 @@ Output JSON:
 
 ---
 
-## Troubleshooting & Closing the Loop
+## Using Renders Properly
 
-Once rendered to `.wav`, you can:
-
-- **Verify volume, clipping, spectrum, and pitch** using `ai-music-studio wav info` / `wav peaks` or `audio-analysis` (`analyze.py`).
-- **Get perceptual feedback or remix a stem** using the **`musicgpt`** skill — run `musicgpt ask /tmp/full-mix.wav "..."` for mix/instrument/mood critique, or feed a render into `musicgpt --audio` for audio-conditioned variations.
-- **Listen directly** if using an audio-capable model, or generate a spectrogram/pitch plot to inspect phrasing, timing, and frequency masking.
-- **Iterate**: use `activeLanes` from a `--bars` render to isolate suspect layers with `--solo` / `--mute`, verify offline before touching live playback, and confirm the issue is fixed.
+- Use `metrics.silent` and `metrics.clipping` as quick **technical sanity checks** (e.g., confirm the patch didn't render silence or clip at `0 dBFS`, and `activeLanes` shows the expected instruments fired).
+- **Let the human judge the sound:** do not try to self-grade mix quality or musical feel from numbers. Save your edits, let the human listen in the Studio UI (or play the rendered `.wav`), and iterate quickly based on their feedback.
