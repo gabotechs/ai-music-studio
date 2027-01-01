@@ -23,11 +23,11 @@ Models live in `~/.musicgpt/models` (`$MUSICGPT_HOME`) and auto-download from Hu
 > **Always pass `-o <file.wav>`.** When stdout is not a TTY (agent shells/pipes), omitting `-o` dumps raw WAV bytes to stdout.
 
 ```sh
-# Fast one-shots (1–3s, ~1–2s runtime): use stable-audio-3-small
+# One-shots, drums, and single instrument notes (recommended default: stable-audio-3-medium + --secs 1)
 musicgpt "single punchy tight DnB kick drum one-shot hit, dry studio sample, silence after, no other instruments" \
-  --model stable-audio-3-small --secs 3 --seed 101 -o /tmp/kick.wav
+  --model stable-audio-3-medium --secs 1 --seed 101 -o /tmp/kick.wav
 
-# Loops, breaks, pads, bass, vocal chops (~10s runtime): use stable-audio-3-medium
+# Multi-bar loops, breaks, or sustained pads (only use longer --secs when you genuinely need a loop or long sustain)
 musicgpt "solo acoustic jungle breakbeat loop, crisp snare and hi-hats, no bass, no synth, no melody, 174 bpm" \
   --model stable-audio-3-medium --secs 10 --seed 174 -o /tmp/break.wav
 
@@ -39,10 +39,11 @@ musicgpt "indie synth pop, airy female vocals, 124 bpm" \
   --model ace-music-v1-flash --lyrics "[verse]\nNeon lights" --secs 20 --low-mem -o /tmp/vocal.wav
 ```
 
-Key flags: `-m/--model`, `-s/--secs` (default `10`), `-o/--output`, `-a/--audio` (WAV or `-` for stdin), `--strength`, `--lyrics`, `--seed`, `--backend` (`best|cpu|metal|cuda|vulkan`), `--low-mem`, `-v/--verbose`.
+Key flags: `-m/--model`, `-s/--secs` (CLI default `10` — pass `--secs 1` for samples/one-shots), `-o/--output`, `-a/--audio` (WAV or `-` for stdin), `--strength`, `--lyrics`, `--seed`, `--backend` (`best|cpu|metal|cuda|vulkan`), `--low-mem`, `-v/--verbose`.
 
 ### Prompting & Fast Human-in-the-Loop Workflow
 
+- **Use `stable-audio-3-medium` with `--secs 1` for samples**: For single drum hits, percussion, stabs, and playable instrument notes, `1` second is more than enough and produces cleaner, more scoped results than `stable-audio-3-small` or longer clips. Always pass `--secs 1` explicitly instead of relying on the 10-second CLI default — full 10-second samples are rarely needed (reserve longer durations for multi-bar loops, breakbeats, or long evolving pads).
 - **Include negative constraints** (`"no drums, no bass, no other instruments"`, `"acapella voice only"`) so generated stems stay isolated.
 - **For playable pitched instruments**, prompt vivid, instrument-specific articulation and texture near **`C2` or `C3`** (e.g., `"single sharp marcato bowed violin note C3, crisp rosin bow attack, bright woody strings, natural short decay into silence, monophonic single note, no chords"` or `"single fortissimo brassy orchestral horn and trombone blast on low note C2, metallic bell attack, no strings, no chords"`). Avoid sterile phrases like `"pure fundamental pitch"`, which collapse different instruments into similar smooth tones, and avoid generating 2+ octaves above `C2` (heavy `asetrate` downshifts smear attacks and upper harmonics). Measure `f0` with **`sample-instrument`** (`ai-music-studio wav peaks`) and tune the `.wav` to `C2` (`65.41 Hz`).
 - **Trim, normalize, save, then ask the human**: raw generations often peak at `0.0 dBFS` with extra tail. Trim silence/tails, apply short edge fades, normalize with `ai-music-studio wav normalize --peak -1.5`, save to the project working tree with `ai-music-studio sample save`, and **prompt the human to audition it in the Studio UI** before committing or moving on.
@@ -50,12 +51,12 @@ Key flags: `-m/--model`, `-s/--secs` (default `10`), `-o/--output`, `-a/--audio`
 
 ## 3. Model Quick Reference
 
-| Model                              | Role     | Size          | Notes                                                                    |
-| ---------------------------------- | -------- | ------------- | ------------------------------------------------------------------------ |
-| `stable-audio-3-small` _(default)_ | Generate | ~1.7 GB       | 44.1 kHz, fastest; ideal for one-shots & quick remixes                   |
-| `stable-audio-3-medium`            | Generate | ~3.6 GB       | 44.1 kHz, higher fidelity; best for breaks, bass, pads, vocals           |
-| `magenta-rt2-small` / `base`       | Generate | ~1.3 / 3.7 GB | 48 kHz streaming + `--audio`                                             |
-| `ace-music-v1-flash`               | Generate | ~4.9 GB       | Streaming vocals (`--lyrics`); use `--low-mem`                           |
-| `ace-step-1.5-turbo`               | Generate | ~6.2 GB       | Multilingual vocals (`--lyrics`) + `--audio` cover mode; use `--low-mem` |
+| Model                                  | Role     | Size          | Notes                                                                                             |
+| -------------------------------------- | -------- | ------------- | ------------------------------------------------------------------------------------------------- |
+| `stable-audio-3-medium` _(recommended)_ | Generate | ~3.6 GB       | 44.1 kHz, best quality; use with `--secs 1` for scoped one-shots/notes, or longer for loops/pads  |
+| `stable-audio-3-small` _(CLI default)_ | Generate | ~1.7 GB       | 44.1 kHz, fastest/smallest; lightweight fallback for quick drafts or remixes                      |
+| `magenta-rt2-small` / `base`           | Generate | ~1.3 / 3.7 GB | 48 kHz streaming + `--audio`                                                                      |
+| `ace-music-v1-flash`                   | Generate | ~4.9 GB       | Streaming vocals (`--lyrics`); use `--low-mem`                                                    |
+| `ace-step-1.5-turbo`                   | Generate | ~6.2 GB       | Multilingual vocals (`--lyrics`) + `--audio` cover mode; use `--low-mem`                          |
 
 Change defaults with `musicgpt models default <model-slug>` (persists to `~/.musicgpt/config.json`).
