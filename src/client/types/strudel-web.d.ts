@@ -48,6 +48,34 @@ declare module '@strudel/web' {
     prebake?: () => Promise<void> | void;
   }
 
+  export interface CyclistOptions {
+    interval?: number;
+    onTrigger?: (
+      hap: StrudelHap,
+      deadline: number,
+      duration: number,
+      cps: number,
+      targetTime: number,
+    ) => Promise<void> | void;
+    onToggle?: (started: boolean) => void;
+    onError?: (err: unknown) => void;
+    getTime: () => number;
+    latency?: number;
+  }
+
+  export class Cyclist implements StrudelScheduler {
+    constructor(options: CyclistOptions);
+    started: boolean;
+    cps: number;
+    pattern?: StrudelPattern;
+    now(): number;
+    start(): Promise<void>;
+    pause(): void;
+    stop(): void;
+    setPattern(pattern: StrudelPattern, autoplay?: boolean): Promise<void>;
+    setCps(cps?: number): void;
+  }
+
   export function initStrudel(
     options?: InitStrudelOptions,
   ): Promise<StrudelRepl>;
@@ -55,6 +83,18 @@ declare module '@strudel/web' {
     code: string,
     autoplay?: boolean,
   ): Promise<StrudelPattern | undefined>;
+  export function transpiler(
+    code: string,
+    options?: Record<string, unknown>,
+  ): { output: string };
+  export function webaudioOutput(
+    hap: StrudelHap,
+    deadline: number,
+    duration: number,
+    cps: number,
+    targetTime: number,
+  ): Promise<void>;
+  export const silence: StrudelPattern;
   export function hush(): void;
   export function initAudio(): Promise<void>;
   export function getAudioContext(): AudioContext | null;

@@ -7,3 +7,28 @@
   /* biome-ignore lint/complexity/noImportantStyles: overrides Monaco Editor injected background styles */
   background-color: #18181b !important;
 }
+
+.sample-row-active {
+  border-color: color-mix(in srgb, var(--sample-color) 42%, transparent);
+  background-color: color-mix(in srgb, var(--sample-color) 11%, transparent);
+}
+
+.sample-row-active:hover {
+  border-color: color-mix(in srgb, var(--sample-color) 65%, transparent);
+  background-color: color-mix(in srgb, var(--sample-color) 18%, transparent);
+}
+
+.sample-row-active[data-selected="true"] {
+  border-color: color-mix(in srgb, var(--sample-color) 80%, transparent);
+  background-color: color-mix(in srgb, var(--sample-color) 24%, transparent);
+}
+
+.sample-play-active {
+  color: var(--sample-color);
+  background-color: color-mix(in srgb, var(--sample-color) 16%, transparent);
+}
+
+.sample-play-active:hover,
+.sample-play-active[data-playing="true"] {
+  background-color: color-mix(in srgb, var(--sample-color) 30%, transparent);
+}

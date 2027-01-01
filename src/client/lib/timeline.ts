@@ -29,9 +29,13 @@ const LANE_PALETTE = [
   '#fbbf24', // amber-400
   '#a78bfa', // violet-400
   '#fb7185', // rose-400
+  '#fb923c', // orange-400
   '#2dd4bf', // teal-400
-  '#f97316', // orange-500
-  '#818cf8', // indigo-400
+  '#e879f9', // fuchsia-400
+  '#a3e635', // lime-400
+  '#60a5fa', // blue-400
+  '#f472b6', // pink-400
+  '#facc15', // yellow-400
 ];
 
 function laneNameForValue(value: Record<string, unknown>): string {
