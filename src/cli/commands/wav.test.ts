@@ -59,7 +59,7 @@ test('hzToNote converts frequencies to standard note names and cents', () => {
   assert.equal(c2.midi, 36);
 });
 
-test('inspectWavInfoBuffer reports objective volume, timing, bands, and status flags', () => {
+test('inspectWavInfoBuffer reports objective volume, timing, bands, and level flags', () => {
   const clean = synthWav([[130.81, 1.0]], {
     durSec: 0.5,
     leadSilenceSec: 0.1,
@@ -67,7 +67,8 @@ test('inspectWavInfoBuffer reports objective volume, timing, bands, and status f
     gain: 0.7,
   });
   const info = inspectWavInfoBuffer(clean, 'clean.wav');
-  assert.equal(info.status, 'PASS');
+  assert.equal(info.clipping, false);
+  assert.equal(info.silent, false);
   assert.equal(info.sampleRate, 44100);
   assert.ok(info.startMs >= 90 && info.startMs <= 115);
   assert.ok(info.bands.low > 90);
@@ -80,10 +81,14 @@ test('inspectWavInfoBuffer reports objective volume, timing, bands, and status f
   assert.ok(Math.abs(sliced.durationSec - 0.25) < 0.01);
 
   const clipping = synthWav([[220, 1.0]], { gain: 0.995 });
-  assert.equal(inspectWavInfoBuffer(clipping, 'clip.wav').status, 'WARN');
+  const clipInfo = inspectWavInfoBuffer(clipping, 'clip.wav');
+  assert.equal(clipInfo.clipping, true);
+  assert.equal(clipInfo.silent, false);
 
   const silent = new Uint8Array(encodeWavBuffer(new Float32Array(4410), 44100));
-  assert.equal(inspectWavInfoBuffer(silent, 'silent.wav').status, 'FAIL');
+  const silentInfo = inspectWavInfoBuffer(silent, 'silent.wav');
+  assert.equal(silentInfo.silent, true);
+  assert.equal(silentInfo.clipping, false);
 });
 
 test('inspectWavPeaksBuffer returns deduplicated peaks, C2 ratios, and 3 time slices', () => {
@@ -121,5 +126,6 @@ test('normalizeWavBuffer scales peak accurately to target dBFS', () => {
 
   const after = inspectWavInfoBuffer(norm.buffer, 'norm.wav');
   assert.ok(Math.abs(after.peakDb - -1.5) <= 0.2);
-  assert.equal(after.status, 'PASS');
+  assert.equal(after.clipping, false);
+  assert.equal(after.silent, false);
 });

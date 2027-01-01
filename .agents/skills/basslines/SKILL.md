@@ -14,6 +14,6 @@ description: Write, layer, and mix basslines in Strudel for AI Music Studio. Use
 - For sampled bass (from reference audio or generated locally with the **`musicgpt`** skill, e.g., a sustained Reese or 808), use the **`sample-instrument`** skill (`.agents/skills/sample-instrument/SKILL.md`) to extract a single one-shot `.wav`, measure `f0`, and pitch-tune it to `C2` (`65.41 Hz`) before committing.
 - Keep sampled bass around `gain(0.5–0.65)` when layered with melodies so the low end doesn't mask upper parts.
 
-## Audition
+## Audition with the Human
 
-Save `projects/<song-slug>/track.strudel` (the running studio re-evaluates automatically), check `npm run studio:status` for errors, and verify pocket, pitch alignment against a synth melody, and click-free attacks/releases.
+Save `track.strudel` (the running studio re-evaluates automatically), check `ai-music-studio status` for evaluation errors, and **prompt the human to listen** for pocket, low-end balance against the melody, and click-free attacks/releases before committing.

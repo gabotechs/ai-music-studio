@@ -92,11 +92,10 @@ Read the relevant skill before performing music production, sampling, or Strudel
 - **`.agents/skills/chop-audio/SKILL.md`** — Inspect, isolate, and chop audio files into local Strudel one-shots and multi-sample banks with `ffprobe` and `ffmpeg`.
 - **`.agents/skills/sample-instrument/SKILL.md`** — Extract a single one-shot WAV, measure its fundamental frequency, and pitch-calibrate it as a playable Strudel instrument.
 - **`.agents/skills/record-audio/SKILL.md`** — Guide the user to record live audio via the browser microphone recorder and prepare the resulting `.wav` + `.yaml` sidecars.
-- **`.agents/skills/render-audio/SKILL.md`** — Render a Strudel track or isolated snippet (e.g. just a melody) to `.wav` via `npm run studio -- render` for audio inspection and troubleshooting.
-- **`.agents/skills/audio-analysis/SKILL.md`** — Analyze rendered tracks, isolated melodies, and reference audio (time-series pitch/onset tracking, spectrogram PNGs, and multi-stem mix balance & masking).
-- **`.agents/skills/musicgpt/SKILL.md`** — Generate local `.wav` audio from text, lyrics, or reference audio prompts and ask semantic questions about `.wav` files using the `musicgpt` CLI.
+- **`.agents/skills/render-audio/SKILL.md`** — Render a Strudel track or isolated snippet to `.wav` via `ai-music-studio render` for exporting audio or quick non-silent/non-clipping checks.
+- **`.agents/skills/musicgpt/SKILL.md`** — Generate local `.wav` audio from text, lyrics, or reference audio prompts using the `musicgpt` CLI.
 - **`.agents/skills/sample-versioning/SKILL.md`** — Manage Git-backed song projects (both `.strudel` tracks and project `samples/`) and plain `<id>.wav` + `<id>.yaml` sample sidecars so saving stays separate from committing.
-- **`.agents/skills/verify-sample/SKILL.md`** — Verify edited/recorded `.wav` samples (volume, audibility, sound character, pitch) before committing them.
+- **`.agents/skills/verify-sample/SKILL.md`** — Run deterministic sanity checks (silence, clipping, duration, pitch calibration) on `.wav` samples, save to the working tree, and prompt the human to audition them in the Studio UI before committing.
 
 ## Conventions
 
@@ -105,5 +104,6 @@ Read the relevant skill before performing music production, sampling, or Strudel
 - **Frontend:** React 19, Tailwind CSS v4, Jotai for editor state, Monaco Editor (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`) for `.strudel` editing. Keep single-component HTTP calls colocated with their caller and shared endpoints in `src/frontend/@common/api.ts` or `src/frontend/components/@common/api.ts`.
 - **Prefer open-source tooling:** Always prefer established, well-maintained open-source libraries and built-in platform capabilities over hand-rolling custom implementations (e.g., tokenizers, parsers, themes, or language services). Only write custom code when no suitable open-source solution exists or when thin glue is needed to integrate one.
 - **Testing:** Use `node:test` and `node:assert/strict` (run with `tsx --test`). Always run `npm test` and `npx tsc --noEmit` after making code changes.
+- **Humans judge sound:** Never use heuristic scripts or AI critics (`musicgpt ask`, Python DSP judges) to decide whether a sample or mix sounds good. Use deterministic helpers only for mechanical prep (pitch calibration via `wav peaks`, peak normalization via `wav normalize`, non-silent/non-clipping checks), save to the working tree, and prompt the human in short loops to audition and green-light sounds with their own ears before committing.
 - **CLI:**: Contributions to the CLI should not be exposed through the main
   package.json. The agents should interact with the CLI directly, not via `npm run` command prefixes.

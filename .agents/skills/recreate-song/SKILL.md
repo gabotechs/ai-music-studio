@@ -10,7 +10,7 @@ description: Guidelines and workflow for recreating existing songs accurately in
 
 When asked to recreate an existing song, **never** guess the melody, chords, bassline, key, tempo, or rhythm from memory. Always retrieve and verify an authoritative musical source (partiture, MIDI, MusicXML, ABC notation, tab, or verified transcription) before writing notes into `projects/<song-slug>/track.strudel`.
 
-If no reliable score or transcription can be found online, do **not** fabricate the song—fall back to audio analysis (via the `fetch-audio` skill) or ask the user to provide a score, MIDI file, or reference link.
+If no reliable score or transcription can be found online, do **not** fabricate the song—ask the user to provide a score, MIDI file, or reference link (or download a reference clip via the `fetch-audio` skill to sample/chop with the user's guidance).
 
 ## 1. Reliable Sources for Partitures & Scores
 
@@ -80,14 +80,14 @@ Save any downloaded `.mid`, `.xml`, `.abc`, or reference text into `projects/<so
 - Preserve the exact pitches, octaves, chord voicings, rests, and syncopations from the score. Do not simplify signature riffs unless the user asks for a simplified version.
 - Match the original instrumentation using Strudel synths or samples (use `fetch-audio` + `sample-instrument` when a signature sound is needed).
 
-### Step 4: Verify & Audition
+### Step 4: Save & Audition with the Human
 
-- If feel, swing, drum groove, or octave placement is ambiguous in the score, cross-check against a reference clip using the `fetch-audio` skill.
-- Save `projects/<song-slug>/track.strudel`. If it is already active in the running studio, saving reloads playback automatically (do not re-run `play` or `curl POST /play`). Otherwise start/switch to it with `ai-music-studio play projects/<song-slug>` (or `npx tsx src/cli/index.ts play projects/<song-slug>`), and confirm clean evaluation via `status` if needed.
+- Work in short loops: get the core section (or 1–3 key instruments) playing first, save `track.strudel` (if it is already active in the running studio, saving reloads playback automatically—do not re-run `play`), or launch playback with `ai-music-studio play <project-slug>`.
+- Confirm clean evaluation with `ai-music-studio status`, then **prompt the human to listen and give feedback** on groove, instrumentation, octave placement, and mix balance before building out more sections or committing.
 
 ## 3. Fallback Policy
 
 If online search yields no reliable partiture, MIDI, or transcription:
 
-1. Download a reference recording with the `fetch-audio` skill and extract BPM, key, and pitch content programmatically.
-2. If neither a score nor reference audio is available, inform the user clearly and ask for a MIDI file, sheet music, tab, or audio link instead of guessing.
+1. Inform the user clearly and ask for a MIDI file, sheet music, tab, or reference audio link instead of guessing.
+2. If the user provides a reference recording, fetch it with the `fetch-audio` skill and work iteratively with the human's ears rather than relying on heuristic transcription.
