@@ -52,13 +52,30 @@ Save any downloaded `.mid`, `.xml`, `.abc`, or reference text into `projects/<so
 
 ### Step 2: Extract Exact Musical Data
 
-- **For `.mid` / `.xml` / `.mxl`**: Inspect tracks, tempo, time signature, key, and bar-by-bar note events using Python (e.g., `mido`, `pretty_midi`, or `music21`) rather than eyeballing.
+- **For `.mid` files**: Always inspect with the built-in CLI command (powered by `@tonejs/midi` — no custom Python MIDI parser needed!):
+
+  ```sh
+  # 1. Inspect tracks, setcpm(), detected key, velocity, pedal usage, and repeated phrases
+  ai-music-studio midi projects/<song-slug>/reference/<song>.mid
+
+  # 2. Dump bar-aligned, duration-aware (@n) Strudel mini-notation with per-track voice filters
+  ai-music-studio midi projects/<song-slug>/reference/<song>.mid --track 0:melody,0:harmony,1:bass --bars 7-22
+  ai-music-studio midi projects/<song-slug>/reference/<song>.mid --track 0,1 --bars 1-10,38-45
+
+  # 3. Emit paste-ready Strudel JS (setcpm + note(cat(...))) or transpose directly
+  ai-music-studio midi projects/<song-slug>/reference/<song>.mid --track 0:melody,1:bass --bars 7-22 --strudel
+  ai-music-studio midi projects/<song-slug>/reference/<song>.mid --track 20 --bars 10-13 --transpose 3 --strudel
+  ```
+
+  - Durations and CC64 sustain pedal holds are converted into Strudel `@n` weights automatically (pass `--no-pedal` for raw key-down lengths, or `--json` for exact per-note durations, sustains, and velocities).
+
+- **For `.xml` / `.mxl`**: Inspect tracks, tempo, time signature, key, and bar-by-bar note events programmatically rather than eyeballing.
 - **For ABC notation / tabs / Theorytab**: Extract exact BPM, time signature, key/scale, bar-by-bar chord progression, bassline, and melody notes with their rhythmic subdivisions.
 - Record the verified facts (source URL, BPM, time signature, key, song form, chord progression, and track list) in `projects/<song-slug>/notes.md`.
 
 ### Step 3: Translate Faithfully into Strudel
 
-- Set tempo accurately with `setcpm(BPM / beatsPerBar)` (e.g. `setcpm(120 / 4)` for 120 BPM in 4/4, `setcpm(90 / 3)` for 90 BPM in 3/4).
+- Set tempo accurately with `setcpm(quarterBpm / quarterBeatsPerBar)` (e.g. `setcpm(120 / 4)` for 120 BPM in 4/4, `setcpm(90 / 3)` for 90 BPM in 3/4, `setcpm(200 / 3)` for 200 quarter-BPM in 6/8; `ai-music-studio midi` prints the exact `setcpm(...)` expression).
 - Separate each partiture voice (melody, harmony/chords, bass, drums) into its own named `const` layer.
 - Preserve the exact pitches, octaves, chord voicings, rests, and syncopations from the score. Do not simplify signature riffs unless the user asks for a simplified version.
 - Match the original instrumentation using Strudel synths or samples (use `fetch-audio` + `sample-instrument` when a signature sound is needed).

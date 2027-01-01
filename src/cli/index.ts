@@ -3,6 +3,7 @@
  * CLI entry point for AI Music Studio. Command implementations live in ./commands/.
  */
 import { Command } from 'commander';
+import { registerMidiCommand } from './commands/midi.ts';
 import { registerNewCommand } from './commands/new.ts';
 import { registerPlayCommand } from './commands/play.ts';
 import { registerRenderCommand } from './commands/render.ts';
@@ -23,6 +24,7 @@ registerStopCommand(program);
 registerStatusCommand(program);
 registerRenderCommand(program);
 registerSampleCommand(program);
+registerMidiCommand(program);
 
 program.parseAsync(process.argv).catch((err) => {
   console.error(err instanceof Error ? err.message : String(err));
