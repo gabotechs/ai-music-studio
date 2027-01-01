@@ -6,7 +6,7 @@ description: Search and download audio from online sources (YouTube, SoundCloud,
 
 # Fetch Audio
 
-Acquire audio from online sources and save it as clean 44.1 kHz WAV inside `projects/<song-slug>/reference/` so it is ready for inspection and chopping.
+Acquire audio from online sources and save it as clean 44.1 kHz WAV inside `projects/<song-slug>/reference/` so it is ready for inspection and chopping. _(If you want original custom loops, vocals, textures, or one-shots rather than existing online audio, use the **`musicgpt`** skill instead.)_
 
 ## 1. Search & Preview Candidates (Before Downloading)
 
