@@ -1580,6 +1580,7 @@ export function registerMidiCommand(program: Command): void {
       '--json',
       'Output machine-readable JSON (includes raw per-note durations, sustains, velocities)',
     )
+    .option('-o, --out <path>', 'Write output to file instead of stdout')
     .action(
       async (
         filePath: string,
@@ -1597,6 +1598,7 @@ export function registerMidiCommand(program: Command): void {
           flats?: boolean;
           sharps?: boolean;
           json?: boolean;
+          out?: string;
         },
       ) => {
         const voiceFlags = [opts.melody, opts.bass, opts.harmony].filter(
@@ -1656,6 +1658,7 @@ export function registerMidiCommand(program: Command): void {
           usePedal: opts.pedal,
         });
 
+        let output: string;
         if (opts.json) {
           const payload =
             result.trackBars.length > 0
@@ -1684,9 +1687,18 @@ export function registerMidiCommand(program: Command): void {
                   tracks: result.tracks,
                   repeats: result.repeats,
                 };
-          console.log(JSON.stringify(payload, null, 2));
+          output = JSON.stringify(payload, null, 2);
         } else {
-          console.log(formatMidiInspection(result, opts.strudel));
+          output = formatMidiInspection(result, opts.strudel);
+        }
+
+        if (opts.out) {
+          const outPath = path.resolve(opts.out);
+          await fs.mkdir(path.dirname(outPath), { recursive: true });
+          await fs.writeFile(outPath, `${output}\n`, 'utf8');
+          console.log(`Wrote ${outPath}`);
+        } else {
+          console.log(output);
         }
       },
     );

@@ -24,34 +24,37 @@ description: Rich analog Moog synth bass rooted at C2. Can be pitched across mel
 
 Include root pitch (for melodic/bass one-shots) or BPM (for loops) in `description` so agents can discover and calibrate samples without re-probing the audio.
 
-## 1. Acquire & Inspect One Silence-Bounded Note
+## 1. Acquire & Inspect Timing + Spectral Peaks
 
-If you don't have reference audio to sample from, you can generate a clean single monophonic note directly with the **`musicgpt`** skill (prompt for `"one single monophonic <instrument> note C3, pure fundamental pitch, short decay into silence, no chords"`).
+If you don't have reference audio to sample from, generate a clean single monophonic note directly with the **`musicgpt`** skill (prompt for `"one single monophonic <instrument> note C3, pure fundamental pitch, short decay into silence, no chords"`).
 
-Inspect any raw `.wav` with `ai-music-studio wav inspect` first — it reports onset/active bounds, true harmonic fundamental `f0` (without getting fooled by louder 2nd/3rd harmonics on brass or missing-fundamental cellos), and automatically warns on **dyads/non-harmonic bleed** or **multiple attacks/bow strokes**:
+Inspect envelope timing, volume, and deduplicated FFT peaks (including early/mid/late time slices and exact `-> C2 ratio`) with the built-in CLI:
 
 ```sh
-ai-music-studio wav inspect /tmp/raw_hit.wav
+ai-music-studio wav info /tmp/raw_hit.wav
+ai-music-studio wav peaks /tmp/raw_hit.wav
 ```
 
-## 2. Trim, Pitch-Calibrate to `C2` (`65.41 Hz`), Normalize & Verify in One Command
+- Check `Timing:` (`start`, `peak`, `85%`, `end`) and `Envelope:` to spot sluggish attacks or multiple hits/strokes (`wav info --start <sec> --dur <sec>` probes candidate slices in-place).
+- Check `Peaks:` and `Slices:` to identify the **true fundamental `f0`** (harmonic series `1f, 2f, 3f, 4f...` rather than locking onto a louder 2nd/3rd harmonic) and spot any non-harmonic dyads/chords (e.g. a fifth dyad missing `5f`/`7f` or a wolf tone entering mid-decay). If a generated raw sample is a chord or unusable, regenerate it with a tighter prompt before spending time tuning it.
+
+## 2. Slice, Pitch-Calibrate to `C2` (`65.41 Hz`), & Normalize
 
 - `superdough` computes `transpose = midi - 36` (`note("c2")` = MIDI 36 = `65.41 Hz` plays at `1.0x` speed).
 - **Never compensate for an off-pitch sample using `.transpose(...)` in `.strudel`.** Doing so breaks restoring older sample commits from Git history — if a user restores an earlier commit with a different root pitch, it will play out of tune.
-- Instead, **always pitch-shift the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) at `44100 Hz` before saving** via `ai-music-studio sample save` and committing with `git`.
-- Use `ai-music-studio wav prep` to auto-trim, pitch-calibrate, apply fades/EQ, peak-normalize, and verify the output in one step:
+- Instead, **always pitch-shift the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) at `44100 Hz`** using the exact `-> C2 ratio` printed by `ai-music-studio wav peaks`, then peak-normalize cleanly:
 
 ```sh
-# Auto-trim silence, tune true f0 -> C2 (65.41 Hz), peak-normalize to -1.5 dBFS, and verify
-ai-music-studio wav prep /tmp/raw_hit.wav \
-  --trim --tune C2 --peak -1.5 -o /tmp/tuned_c2.wav
+# Slice, optional EQ/notch, pitch-shift via asetrate using the exact C2 ratio from `wav peaks`, and apply click-free fades
+ffmpeg -y -ss <start_sec> -t <dur_sec> -i /tmp/raw_hit.wav \
+  -af "asetrate=44100*<ratio>,aresample=44100,afade=t=in:st=0:d=0.005,afade=t=out:st=<out_dur_minus_0.04>:d=0.04" \
+  -ar 44100 -ac 1 /tmp/tuned_raw.wav
 
-# Or slice an explicit single hit from a longer file, add gentle presence EQ, and tune to C2 (or D2 for key-tuned percussion)
-ai-music-studio wav prep /tmp/raw_hit.wav \
-  --start 0.02 --dur 0.93 --treble +2@1200 --tune C2 --peak -2.0 -o /tmp/tuned_c2.wav
+# Exact 1-pass peak normalization to -1.5 dBFS
+ai-music-studio wav normalize /tmp/tuned_raw.wav --peak -1.5 -o /tmp/tuned_c2.wav
 ```
 
-- Confirm `Pitch: ~65.4 Hz | C2 (MIDI 36)` (`C2 offset: +0st`) and `Status: PASS` in the output.
+- Re-verify levels and pitch with `ai-music-studio wav info /tmp/tuned_c2.wav` and `ai-music-studio wav peaks /tmp/tuned_c2.wav` (confirm `~65.4 Hz | C2` with `ratio ≈ 1.000`, `Status: PASS`) before saving via `ai-music-studio sample save` and committing with `git`.
 - In `.strudel`, play the sample directly with `note(...)` and `.cut(1)` (no `.transpose(...)`):
 
 ```js

@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import test from 'node:test';
 import { encodeWavBuffer } from '../../@common/wav.ts';
 import {
-  formatWavReport,
-  inspectWavBuffer,
-  parseNoteToHz,
-  parseShelfSpec,
-  prepWavFile,
+  formatWavInfo,
+  formatWavPeaks,
+  hzToNote,
+  inspectWavInfoBuffer,
+  inspectWavPeaksBuffer,
+  normalizeWavBuffer,
 } from './wav.ts';
 
 function synthWav(
@@ -19,7 +17,6 @@ function synthWav(
     durSec?: number;
     leadSilenceSec?: number;
     trailSilenceSec?: number;
-    decay?: number;
     gain?: number;
   } = {},
 ): Uint8Array {
@@ -28,22 +25,20 @@ function synthWav(
   const lead = Math.floor((opts.leadSilenceSec ?? 0) * sr);
   const trail = Math.floor((opts.trailSilenceSec ?? 0) * sr);
   const body = Math.floor(durSec * sr);
-  const decay = opts.decay ?? 2.2;
   const gain = opts.gain ?? 0.8;
 
   const samples = new Float32Array(lead + body + trail);
   let maxAbs = 0;
   for (let i = 0; i < body; i++) {
     const t = i / sr;
-    const attack = Math.min(1, t / 0.008);
-    const env = attack * Math.exp(-decay * t);
-    let val = 0;
+    const env = Math.min(1, t / 0.01) * Math.exp(-1.8 * t);
+    let v = 0;
     for (const [hz, amp] of partials) {
-      val += amp * Math.sin(2 * Math.PI * hz * t);
+      v += amp * Math.sin(2 * Math.PI * hz * t);
     }
-    const s = val * env;
-    samples[lead + i] = s;
-    if (Math.abs(s) > maxAbs) maxAbs = Math.abs(s);
+    samples[lead + i] = v * env;
+    if (Math.abs(samples[lead + i]) > maxAbs)
+      maxAbs = Math.abs(samples[lead + i]);
   }
   if (maxAbs > 1e-9) {
     for (let i = lead; i < lead + body; i++) {
@@ -53,124 +48,78 @@ function synthWav(
   return new Uint8Array(encodeWavBuffer(samples, sr));
 }
 
-test('parses musical notes and EQ shelf specs', () => {
-  const c2 = parseNoteToHz('C2');
-  assert.equal(c2.midi, 36);
+test('hzToNote converts frequencies to standard note names and cents', () => {
+  const a4 = hzToNote(440);
+  assert.equal(a4.name, 'A4');
+  assert.equal(a4.midi, 69);
+  assert.ok(Math.abs(a4.cents) < 0.1);
+
+  const c2 = hzToNote(65.4064);
   assert.equal(c2.name, 'C2');
-  assert.ok(Math.abs(c2.hz - 65.406) < 0.02);
-
-  assert.deepEqual(parseShelfSpec('+3.5@2500'), { gainDb: 3.5, freqHz: 2500 });
-  assert.throws(() => parseNoteToHz('H2'));
-  assert.throws(() => parseShelfSpec('bad'));
+  assert.equal(c2.midi, 36);
 });
 
-test('detects true fundamental on bright brass where 3rd harmonic dominates', () => {
-  const wav = synthWav([
-    [146.83, 0.25],
-    [293.66, 0.7],
-    [440.49, 1.0],
-    [587.32, 0.5],
-  ]);
+test('inspectWavInfoBuffer reports objective volume, timing, bands, and status flags', () => {
+  const clean = synthWav([[130.81, 1.0]], {
+    durSec: 0.5,
+    leadSilenceSec: 0.1,
+    trailSilenceSec: 0.2,
+    gain: 0.7,
+  });
+  const info = inspectWavInfoBuffer(clean, 'clean.wav');
+  assert.equal(info.status, 'PASS');
+  assert.equal(info.sampleRate, 44100);
+  assert.ok(info.startMs >= 90 && info.startMs <= 115);
+  assert.ok(info.bands.low > 90);
+  assert.match(formatWavInfo(info), /Timing:\s+start\(-40dB\)=/);
 
-  const report = inspectWavBuffer(wav, 'bright-brass.wav');
-  assert.equal(report.f0Note, 'D3');
-  assert.equal(report.f0Midi, 50);
-  assert.ok(report.f0Hz !== null && Math.abs(report.f0Hz - 146.83) < 1.5);
-  assert.equal(report.dyadPeaks.length, 0);
-  assert.equal(report.status, 'PASS');
+  const sliced = inspectWavInfoBuffer(clean, 'sliced.wav', {
+    startSec: 0.1,
+    durSec: 0.25,
+  });
+  assert.ok(Math.abs(sliced.durationSec - 0.25) < 0.01);
+
+  const clipping = synthWav([[220, 1.0]], { gain: 0.995 });
+  assert.equal(inspectWavInfoBuffer(clipping, 'clip.wav').status, 'WARN');
+
+  const silent = new Uint8Array(encodeWavBuffer(new Float32Array(4410), 44100));
+  assert.equal(inspectWavInfoBuffer(silent, 'silent.wav').status, 'FAIL');
 });
 
-test('detects true fundamental on missing-fundamental acoustic cello', () => {
-  const wav = synthWav(
+test('inspectWavPeaksBuffer returns deduplicated peaks, C2 ratios, and 3 time slices', () => {
+  // C3 harmonic series (130.81, 261.63, 392.44 Hz) where 3rd harmonic is loudest.
+  const brass = synthWav(
     [
-      [65.41, 0.04],
-      [130.81, 0.9],
-      [196.22, 1.0],
-      [261.63, 0.8],
-      [327.03, 0.6],
+      [130.81, 0.5],
+      [261.63, 0.7],
+      [392.44, 1.0],
     ],
-    { durSec: 0.7 },
+    { durSec: 0.9 },
   );
 
-  const report = inspectWavBuffer(wav, 'cello-c2.wav');
-  assert.equal(report.f0Note, 'C2');
-  assert.equal(report.f0Midi, 36);
-  assert.equal(report.strudelTranspose, 0);
-  assert.ok(report.f0Hz !== null && Math.abs(report.f0Hz - 65.41) < 1.5);
-  assert.equal(report.status, 'PASS');
+  const report = inspectWavPeaksBuffer(brass, 'brass.wav');
+  assert.equal(report.peaks.length, 3);
+  assert.equal(report.peaks[0].note, 'C3');
+  assert.ok(Math.abs(report.peaks[0].hz - 130.81) < 1.0);
+  assert.ok(Math.abs(report.peaks[0].c2Ratio - 0.5) < 0.005);
+  assert.equal(report.peaks[2].note, 'G4');
+  assert.equal(report.peaks[2].relDb, 0);
+  assert.equal(report.slices.length, 3);
+
+  const text = formatWavPeaks(report);
+  assert.match(text, /-> C2 ratio=0\.50/);
+  assert.match(text, /Slices:/);
 });
 
-test('warns on non-harmonic dyads, secondary attacks, and fails on silent audio', () => {
-  const dyad = synthWav([
-    [220.0, 1.0],
-    [440.0, 0.4],
-    [293.66, 0.9],
-    [587.33, 0.35],
-  ]);
-  const dyadReport = inspectWavBuffer(dyad, 'dyad.wav');
-  assert.equal(dyadReport.status, 'WARN');
-  assert.ok(dyadReport.dyadPeaks.length > 0);
-  assert.match(dyadReport.warnings.join('\n'), /Non-harmonic \/ dyad/);
+test('normalizeWavBuffer scales peak accurately to target dBFS', () => {
+  const quiet = synthWav([[220, 1.0]], { durSec: 0.3, gain: 0.2 });
+  const before = inspectWavInfoBuffer(quiet, 'quiet.wav');
+  assert.ok(before.peakDb < -13);
 
-  const sr = 44100;
-  const twoHits = new Float32Array(sr);
-  for (let i = 0; i < sr; i++) {
-    const t = i / sr;
-    const h1 =
-      t < 0.4 ? Math.exp(-12 * t) * Math.sin(2 * Math.PI * 220 * t) : 0;
-    const h2 =
-      t >= 0.45
-        ? Math.exp(-12 * (t - 0.45)) * Math.sin(2 * Math.PI * 220 * (t - 0.45))
-        : 0;
-    twoHits[i] = (h1 + h2) * 0.75;
-  }
-  const hitReport = inspectWavBuffer(
-    new Uint8Array(encodeWavBuffer(twoHits, sr)),
-    'double-hit.wav',
-  );
-  assert.equal(hitReport.status, 'WARN');
-  assert.ok(hitReport.secondaryAttacksSec.length >= 1);
-  assert.match(hitReport.warnings.join('\n'), /Multiple attacks/);
+  const norm = normalizeWavBuffer(quiet, -1.5, true);
+  assert.ok(Math.abs(norm.afterPeakDb - -1.5) <= 0.2);
 
-  const silent = new Uint8Array(encodeWavBuffer(new Float32Array(4410), sr));
-  const silentReport = inspectWavBuffer(silent, 'silent.wav');
-  assert.equal(silentReport.status, 'FAIL');
-});
-
-test('prepWavFile trims silence, tunes D3 to C2, peak-normalizes, and verifies', async () => {
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wav-prep-test-'));
-  const rawPath = path.join(tmpDir, 'raw-d3.wav');
-  const outPath = path.join(tmpDir, 'tuned-c2.wav');
-
-  try {
-    const raw = synthWav(
-      [
-        [146.83, 0.3],
-        [293.66, 0.8],
-        [440.49, 1.0],
-      ],
-      { durSec: 0.45, leadSilenceSec: 0.15, trailSilenceSec: 0.25, gain: 0.25 },
-    );
-    await fs.writeFile(rawPath, raw);
-
-    const result = await prepWavFile(rawPath, {
-      outPath,
-      trim: true,
-      tune: 'C2',
-      peakDb: -2.0,
-    });
-
-    assert.equal(result.source.f0Note, 'D3');
-    assert.equal(result.tuning?.targetNote, 'C2');
-    assert.equal(result.output.f0Note, 'C2');
-    assert.equal(result.output.strudelTranspose, 0);
-    assert.ok(Math.abs(result.output.peakDb - -2.0) <= 0.3);
-    assert.equal(result.output.status, 'PASS');
-
-    const text = formatWavReport(result.output);
-    assert.match(text, /Pitch:.*C2 \(MIDI 36/);
-    assert.match(text, /Status:\s+PASS/);
-  } finally {
-    await fs.rm(tmpDir, { recursive: true, force: true });
-  }
+  const after = inspectWavInfoBuffer(norm.buffer, 'norm.wav');
+  assert.ok(Math.abs(after.peakDb - -1.5) <= 0.2);
+  assert.equal(after.status, 'PASS');
 });
