@@ -26,7 +26,10 @@ Include the root pitch (`C2`) in `description` so future edits know it is alread
 
 ## 1. Acquire & Measure Exact Pitch (`wav info` & `wav peaks`)
 
-If you don't have reference audio to sample from, generate a single monophonic note near **`C2` or `C3`** with the **`musicgpt`** skill using vivid articulation/timbre cues (e.g., crisp bow attack, brassy fortissimo blast, woody pluck, `"monophonic single note, no chords"`). Avoid sterile `"pure fundamental pitch"` wording and avoid generating 2+ octaves above `C2`, since heavy `asetrate` downshifts dull attacks and make instruments sound alike.
+If you don't have reference audio to sample from, you have two good options:
+
+- **Real studio-recorded acoustic/orchestral one-shots** (recommended for authentic violins, horns, cellos, piano, timpani, etc.): use **`fetch-audio`** to search and download clean CC0 `.wav` notes directly from `felixroos/dough-samples` (`vcsl.json`, `piano.json`), `sgossner/VSCO-2-CE`, or `nbrosowsky/tonejs-instruments` (prefer notes near `C2`–`C3` to minimize pitch-shifting).
+- **Custom or synthesized one-shots**: generate a single monophonic note near **`C2` or `C3`** with the **`musicgpt`** skill using vivid articulation/timbre cues (e.g., crisp bow attack, brassy fortissimo blast, woody pluck, `"monophonic single note, no chords"`). Avoid sterile `"pure fundamental pitch"` wording and avoid generating 2+ octaves above `C2`, since heavy `asetrate` downshifts dull attacks and make instruments sound alike.
 
 Inspect envelope timing and FFT peaks (with exact `-> C2 ratio`) using the built-in deterministic CLI:
 
