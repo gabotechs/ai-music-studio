@@ -3,7 +3,7 @@ import path from 'node:path';
 import midiPkg from '@tonejs/midi';
 import type { Command } from 'commander';
 import type { BarRange } from '../../@common/protocol.ts';
-import { parseBarRange } from '../@common/barRange.ts';
+import { parseBarRanges } from '../@common/barRange.ts';
 
 // @tonejs/midi ships CJS (`build/Midi.js`), so default-import preserves Node ESM compatibility.
 const { Midi } = midiPkg as typeof import('@tonejs/midi');
@@ -251,19 +251,6 @@ export function parseMeter(raw: string): Meter {
     throw new Error(`Unsupported --meter "${raw}".`);
   }
   return { numerator, denominator };
-}
-
-export function parseBarRanges(raw: string): BarRange[] {
-  const parts = raw
-    .split(',')
-    .map((p) => p.trim())
-    .filter(Boolean);
-  if (parts.length === 0) {
-    throw new Error(
-      `Invalid --bars "${raw}". Expected a bar number or range like "7-22" or "1-10,38-45".`,
-    );
-  }
-  return parts.map((part) => parseBarRange(part));
 }
 
 export function parseTrackSpecs(

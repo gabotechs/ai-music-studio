@@ -3,6 +3,8 @@ import path from 'node:path';
 import type { Command } from 'commander';
 import FFT from 'fft.js';
 import wavefilePkg from 'wavefile';
+import type { AudioSpectrumBands } from '../../@common/protocol.ts';
+import { computeAudioMetrics } from '../../@common/wav.ts';
 
 const { WaveFile } = wavefilePkg as typeof import('wavefile');
 
@@ -27,13 +29,7 @@ const ENVELOPE_WIDTH = 36;
 
 export type WavStatus = 'PASS' | 'WARN' | 'FAIL';
 
-export interface SpectrumBands {
-  sub: number;
-  low: number;
-  mid: number;
-  high: number;
-  air: number;
-}
+export type SpectrumBands = AudioSpectrumBands;
 
 export interface WavInfoReport {
   path: string;
@@ -372,53 +368,17 @@ export function inspectWavInfoBuffer(
     };
   }
 
-  let peakLin = 0;
-  let sumSq = 0;
   let zcrCount = 0;
-  for (let i = 0; i < mono.length; i++) {
-    const v = mono[i];
-    const av = Math.abs(v);
-    if (av > peakLin) peakLin = av;
-    sumSq += v * v;
-    if (i > 0 && v >= 0 !== mono[i - 1] >= 0) zcrCount++;
+  for (let i = 1; i < mono.length; i++) {
+    if (mono[i] >= 0 !== mono[i - 1] >= 0) zcrCount++;
   }
-
-  const peakDb = toDb(peakLin);
-  const rmsDb = toDb(Math.sqrt(sumSq / mono.length));
-  const crestDb = peakDb - rmsDb;
   const zcrHz = (zcrCount / mono.length) * (sampleRate / 2);
 
   const timing = measureEnvelopeTimestamps(mono, sampleRate);
-  const { mags, binHz } = computeMagnitudeSpectrum(mono, sampleRate, 65536);
-
-  let totalPower = 1e-20;
-  let weightedFreq = 0;
-  let subP = 0;
-  let lowP = 0;
-  let midP = 0;
-  let highP = 0;
-  let airP = 0;
-
-  for (let i = 0; i < mags.length; i++) {
-    const f = i * binHz;
-    const p = mags[i] * mags[i];
-    totalPower += p;
-    weightedFreq += f * p;
-    if (f >= 20 && f < 80) subP += p;
-    else if (f >= 80 && f < 300) lowP += p;
-    else if (f >= 300 && f < 2000) midP += p;
-    else if (f >= 2000 && f < 8000) highP += p;
-    else if (f >= 8000) airP += p;
-  }
-
-  const bands: SpectrumBands = {
-    sub: round((100 * subP) / totalPower, 1),
-    low: round((100 * lowP) / totalPower, 1),
-    mid: round((100 * midP) / totalPower, 1),
-    high: round((100 * highP) / totalPower, 1),
-    air: round((100 * airP) / totalPower, 1),
-  };
-  const centroidHz = Math.round(weightedFreq / totalPower);
+  const { peakDb, rmsDb, crestDb, bands, centroidHz } = computeAudioMetrics(
+    mono,
+    sampleRate,
+  );
 
   const warnings: string[] = [];
   let status: WavStatus = 'PASS';

@@ -24,7 +24,11 @@ import {
   type RenderMeta,
   type SampleMap,
 } from '../@common/protocol';
-import { audioBufferToMono, encodeWavBuffer } from '../@common/wav';
+import {
+  audioBufferToMono,
+  computeAudioMetrics,
+  encodeWavBuffer,
+} from '../@common/wav';
 
 /**
  * Small offline render lead-in trimmed from the final WAV so events on beat 1
@@ -196,7 +200,8 @@ async function loadLocalSamples(renderId?: string): Promise<void> {
 /**
  * Evaluates a `.strudel` render job and renders the requested duration or bar
  * range offline (faster than real-time) using `OfflineAudioContext` +
- * `superdough`, returning a 16-bit mono PCM WAV `ArrayBuffer` plus metadata.
+ * `superdough`, returning a 16-bit mono PCM WAV `ArrayBuffer` plus metadata
+ * and deterministic PCM/spectral metrics.
  */
 export async function renderPatchOffline(
   job: RenderJob,
@@ -284,6 +289,7 @@ export async function renderPatchOffline(
     Math.min(trimFrames + outputFrames, fullMono.length),
   );
 
+  const metrics = computeAudioMetrics(mono, sampleRate);
   const wav = encodeWavBuffer(mono, sampleRate);
   const meta: RenderMeta = {
     bpm: Math.round(cps * 240 * 100) / 100,
@@ -294,6 +300,7 @@ export async function renderPatchOffline(
     ...(job.solo && job.solo.length > 0 ? { solo: job.solo } : {}),
     ...(job.mute && job.mute.length > 0 ? { mute: job.mute } : {}),
     activeLanes: Array.from(activeLanes),
+    metrics,
   };
 
   return { wav, meta };
