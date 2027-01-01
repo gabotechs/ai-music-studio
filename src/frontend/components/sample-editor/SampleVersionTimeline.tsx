@@ -23,11 +23,15 @@ function getGitBlobUrl(ref: string, filePath: string): string {
   return `/git/blob?${params.toString()}`;
 }
 
+const WORKING_TREE_KEY = 'working-tree';
+
 export interface SampleVersionTimelineProps {
   sampleId: string;
   scope: SampleScope;
   audioFileName: string;
+  workingUrl: string;
   gitStatus?: GitFileChangeStatus;
+  dirtySummary?: string;
   commits: GitCommitEntry[];
   busy?: boolean;
   restoringHash?: string | null;
@@ -40,7 +44,9 @@ export function SampleVersionTimeline({
   sampleId,
   scope,
   audioFileName,
+  workingUrl,
   gitStatus,
+  dirtySummary,
   commits,
   busy = false,
   restoringHash = null,
@@ -49,7 +55,7 @@ export function SampleVersionTimeline({
   onDiscardSample,
 }: SampleVersionTimelineProps) {
   const [message, setMessage] = useState('');
-  const [playingHash, setPlayingHash] = useState<string | null>(null);
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -59,22 +65,25 @@ export function SampleVersionTimeline({
     };
   }, []);
 
-  function handleTogglePreview(hash: string) {
-    if (playingHash === hash) {
+  function handleTogglePreview(key: string, url: string) {
+    if (playingKey === key) {
       audioRef.current?.pause();
       audioRef.current = null;
-      setPlayingHash(null);
+      setPlayingKey(null);
       return;
     }
 
     audioRef.current?.pause();
-    const audio = new Audio(
-      `${getGitBlobUrl(hash, `samples/${audioFileName}`)}&t=${Date.now()}`,
-    );
+    const sep = url.includes('?') ? '&' : '?';
+    const audio = new Audio(`${url}${sep}t=${Date.now()}`);
     audioRef.current = audio;
-    setPlayingHash(hash);
-    audio.onended = () => setPlayingHash(null);
-    audio.onerror = () => setPlayingHash(null);
+    setPlayingKey(key);
+    audio.onended = () => {
+      if (audioRef.current === audio) setPlayingKey(null);
+    };
+    audio.onerror = () => {
+      if (audioRef.current === audio) setPlayingKey(null);
+    };
     void audio.play();
   }
 
@@ -100,6 +109,13 @@ export function SampleVersionTimeline({
       </section>
     );
   }
+
+  const isWorkingPlaying = playingKey === WORKING_TREE_KEY;
+  const resolvedDirtySummary =
+    dirtySummary ??
+    (commits.length === 0
+      ? 'Not committed yet — commit above to save to project history'
+      : 'Working copy differs from last commit');
 
   return (
     <section className="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4">
@@ -141,32 +157,86 @@ export function SampleVersionTimeline({
             <GitCommitHorizontal className="h-3.5 w-3.5" />
             Commit
           </button>
-          {commits.length > 0 && onDiscardSample && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onDiscardSample}
-              title="Discard uncommitted changes to this sample"
-              className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-40"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Discard
-            </button>
-          )}
         </form>
       )}
 
-      {commits.length === 0 ? (
+      {!gitStatus && commits.length === 0 ? (
         <p className="rounded-md border border-dashed border-zinc-800 px-3 py-3 text-xs leading-relaxed text-zinc-500">
           Not committed yet. Commit above (or in the Git panel) to save this
           sample to project history.
         </p>
       ) : (
         <div className="flex flex-col gap-2">
+          {gitStatus && (
+            <div className="flex items-center justify-between gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleTogglePreview(WORKING_TREE_KEY, workingUrl)
+                  }
+                  title={
+                    isWorkingPlaying
+                      ? 'Stop preview'
+                      : 'Preview uncommitted working copy'
+                  }
+                  aria-label={
+                    isWorkingPlaying
+                      ? 'Stop preview of uncommitted version'
+                      : 'Preview uncommitted version'
+                  }
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors ${
+                    isWorkingPlaying
+                      ? 'bg-amber-500/30 text-amber-200'
+                      : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                  }`}
+                >
+                  {isWorkingPlaying ? (
+                    <Square className="h-2.5 w-2.5 fill-current" />
+                  ) : (
+                    <Play className="h-2.5 w-2.5 fill-current" />
+                  )}
+                </button>
+
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <code className="font-mono font-semibold text-amber-300">
+                      working tree
+                    </code>
+                    <span className="rounded bg-amber-500/25 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                      Current
+                    </span>
+                    <span className="truncate text-amber-100">
+                      {commits.length === 0
+                        ? 'Uncommitted sample'
+                        : 'Uncommitted changes'}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-amber-200/70">
+                    {resolvedDirtySummary}
+                  </div>
+                </div>
+              </div>
+
+              {commits.length > 0 && onDiscardSample && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onDiscardSample}
+                  title="Discard uncommitted changes to this sample"
+                  className="inline-flex shrink-0 items-center gap-1 rounded border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-500/20 disabled:opacity-40"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Discard
+                </button>
+              )}
+            </div>
+          )}
+
           {commits.map((commit, idx) => {
             const isLatest = idx === 0 && !gitStatus;
             const isRestoring = restoringHash === commit.hash;
-            const isPlaying = playingHash === commit.hash;
+            const isPlaying = playingKey === commit.hash;
 
             return (
               <div
@@ -180,7 +250,12 @@ export function SampleVersionTimeline({
                 <div className="flex min-w-0 items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => handleTogglePreview(commit.hash)}
+                    onClick={() =>
+                      handleTogglePreview(
+                        commit.hash,
+                        getGitBlobUrl(commit.hash, `samples/${audioFileName}`),
+                      )
+                    }
                     title={
                       isPlaying
                         ? 'Stop preview'

@@ -10,6 +10,8 @@ import type {
   DeleteSampleRequest,
   ErrorResponse,
   GitCommitEntry,
+  GitFileChangeStatus,
+  ProjectGitStatus,
   SampleInfo,
 } from '../../../@common/protocol';
 import {
@@ -43,6 +45,27 @@ async function deleteSample(body: DeleteSampleRequest): Promise<void> {
   }
 }
 
+interface SampleGitState {
+  gitStatus?: GitFileChangeStatus;
+  audioChanged: boolean;
+  yamlChanged: boolean;
+}
+
+/** Extracts working-tree Git status for a sample's audio and metadata files. */
+function inspectSampleGitState(
+  status: ProjectGitStatus | null,
+  audioRelPath: string,
+  yamlRelPath: string,
+): SampleGitState {
+  const audioChange = status?.changes.find((c) => c.path === audioRelPath);
+  const yamlChange = status?.changes.find((c) => c.path === yamlRelPath);
+  return {
+    gitStatus: audioChange?.status ?? yamlChange?.status,
+    audioChanged: Boolean(audioChange),
+    yamlChanged: Boolean(yamlChange),
+  };
+}
+
 interface SampleEditorProps {
   sample: SampleInfo;
   onClose: () => void;
@@ -60,15 +83,17 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
   const [gitBusy, setGitBusy] = useState(false);
   const [restoringHash, setRestoringHash] = useState<string | null>(null);
   const [commits, setCommits] = useState<GitCommitEntry[]>([]);
+  const [historyGitState, setHistoryGitState] = useState<SampleGitState | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
 
   const audioFileName = decodeURIComponent(
     sample.url.split('/').pop() ?? `${sample.id}.wav`,
   );
-  const sampleRelPaths = [
-    `samples/${audioFileName}`,
-    `samples/${sample.id}.yaml`,
-  ];
+  const audioRelPath = `samples/${audioFileName}`;
+  const yamlRelPath = `samples/${sample.id}.yaml`;
+  const sampleRelPaths = [audioRelPath, yamlRelPath];
 
   useEffect(() => {
     if (sample.scope !== 'project') return;
@@ -78,22 +103,42 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
     const loadHistory = () => {
       const id = ++requestId;
       void fetchProjectGitHistory({
-        paths: [`samples/${audioFileName}`, `samples/${sample.id}.yaml`],
+        paths: [audioRelPath, yamlRelPath],
         limit: 30,
       }).then((res) => {
         if (!cancelled && requestId === id && res) {
           setCommits(res.commits);
+          setHistoryGitState(
+            inspectSampleGitState(res.status, audioRelPath, yamlRelPath),
+          );
         }
       });
     };
 
     loadHistory();
-    const unsubscribe = store.sub(gitRevisionAtom, loadHistory);
+    const unsubscribeGit = store.sub(gitRevisionAtom, loadHistory);
+    const unsubscribeSamples = store.sub(samplesRevisionAtom, loadHistory);
     return () => {
       cancelled = true;
-      unsubscribe();
+      unsubscribeGit();
+      unsubscribeSamples();
     };
-  }, [store, sample.scope, sample.id, audioFileName]);
+  }, [store, sample.scope, audioRelPath, yamlRelPath]);
+
+  const effectiveGitStatus = historyGitState
+    ? historyGitState.gitStatus
+    : sample.gitStatus;
+
+  const dirtySummary =
+    commits.length === 0
+      ? 'Not committed yet — commit above to save to project history'
+      : historyGitState?.audioChanged && historyGitState?.yamlChanged
+        ? 'Audio & metadata updated — not yet committed'
+        : historyGitState?.audioChanged
+          ? 'Audio updated — not yet committed'
+          : historyGitState?.yamlChanged
+            ? 'Metadata updated — not yet committed'
+            : 'Working copy differs from last commit';
 
   async function syncProjectTree() {
     const tree = await fetchProjectTree();
@@ -232,7 +277,9 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
           sampleId={sample.id}
           scope={sample.scope}
           audioFileName={audioFileName}
-          gitStatus={sample.gitStatus}
+          workingUrl={sample.url}
+          gitStatus={effectiveGitStatus}
+          dirtySummary={dirtySummary}
           commits={commits}
           busy={gitBusy}
           restoringHash={restoringHash}
