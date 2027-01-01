@@ -4,6 +4,8 @@
  * engine state and actions via `useStudio()`.
  */
 import { useAtom, useAtomValue } from 'jotai';
+import { useEffect, useState } from 'react';
+import { ProjectGitPanel } from './components/ProjectGitPanel';
 import { ProjectSidebar } from './components/ProjectSidebar';
 import { SampleEditor } from './components/SampleEditor';
 import { StudioHeader } from './components/StudioHeader';
@@ -11,12 +13,21 @@ import { TimelineVisualizer } from './components/TimelineVisualizer';
 import { TrackEditor } from './components/TrackEditor';
 import { StudioProvider, useStudio } from './context/StudioContext';
 import { useSaveShortcut } from './hooks/useSaveShortcut';
-import { selectedSampleAtom, vimModeAtom } from './state/editorAtoms';
+import { fetchGitFileContent, fetchProjectGitStatus } from './lib/api';
+import {
+  gitPanelOpenAtom,
+  projectGitStatusAtom,
+  selectedSampleAtom,
+  vimModeAtom,
+} from './state/editorAtoms';
 
 function StudioWorkspace() {
   const {
     status,
+    activeFile,
     localSamples,
+    samplesRevision,
+    gitRevision,
     editorRef,
     saveCurrent,
     handleEditorChange,
@@ -26,6 +37,62 @@ function StudioWorkspace() {
   } = useStudio();
   const vimMode = useAtomValue(vimModeAtom);
   const [selectedSample, setSelectedSample] = useAtom(selectedSampleAtom);
+  const [gitPanelOpen, setGitPanelOpen] = useAtom(gitPanelOpenAtom);
+  const [projectGitStatus, setProjectGitStatus] = useAtom(projectGitStatusAtom);
+  const [gitBaseCode, setGitBaseCode] = useState<string | null | undefined>(
+    undefined,
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh project git status when active file, samples, or git revision change
+  useEffect(() => {
+    let cancelled = false;
+    void fetchProjectGitStatus().then((res) => {
+      if (!cancelled) {
+        setProjectGitStatus(res?.status ?? null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFile, samplesRevision, gitRevision, setProjectGitStatus]);
+
+  // Load committed HEAD source of the active track for live VS Code–style Git gutter indicators
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh HEAD baseline when active file, HEAD commit, or git revision changes
+  useEffect(() => {
+    let cancelled = false;
+    if (
+      !activeFile ||
+      activeFile === '(inline)' ||
+      !projectGitStatus?.initialized
+    ) {
+      setGitBaseCode(undefined);
+      return;
+    }
+    if (!projectGitStatus.head) {
+      setGitBaseCode(null);
+      return;
+    }
+    const trackName = activeFile.split(/[\\/]/).pop();
+    if (!trackName) {
+      setGitBaseCode(undefined);
+      return;
+    }
+    void fetchGitFileContent('HEAD', trackName)
+      .then((res) => {
+        if (!cancelled) setGitBaseCode(res.content);
+      })
+      .catch(() => {
+        if (!cancelled) setGitBaseCode(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeFile,
+    projectGitStatus?.initialized,
+    projectGitStatus?.head,
+    gitRevision,
+  ]);
 
   useSaveShortcut(saveCurrent);
 
@@ -64,6 +131,7 @@ function StudioWorkspace() {
                 ref={editorRef}
                 vimMode={vimMode}
                 localSamples={localSamples}
+                gitBaseCode={gitBaseCode}
                 placeholderText="// Waiting for a .strudel track..."
                 onChange={handleEditorChange}
                 onSave={handleSave}
@@ -73,6 +141,10 @@ function StudioWorkspace() {
             <TimelineVisualizer />
           </div>
         </main>
+
+        {gitPanelOpen && (
+          <ProjectGitPanel onClose={() => setGitPanelOpen(false)} />
+        )}
       </div>
     </div>
   );

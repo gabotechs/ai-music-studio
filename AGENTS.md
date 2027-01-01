@@ -45,8 +45,10 @@ src/
 │   ├── dev.ts        # Dev server entry point
 │   ├── chrome.ts     # Chrome/Chromium binary locator
 │   ├── paths.ts      # OS-aware studio home/projects/samples path resolution
-│   ├── projects.ts   # Project scaffolding and listing
-│   └── sampleStore.ts# Sample metadata (.yaml) and flat version history (<id>.vN.wav)
+│   ├── projects.ts   # Project scaffolding (with git init) and listing
+│   ├── projectGit.ts # Per-project Git integration (simple-git) for tracks and project samples
+│   ├── gitRoutes.ts  # Hono /git/* sub-router mounted by server.ts
+│   └── sampleStore.ts# Local sample file (<id>.wav) and metadata (<id>.yaml) helpers
 ├── cli/
 │   └── index.ts      # Commander CLI + Chrome launcher
 ├── frontend/
@@ -63,7 +65,7 @@ src/
 │   └── render.ts     # OfflineAudioContext + superdough WAV renderer
 └── shared/
     ├── protocol.ts       # Shared HTTP/SSE TypeScript interfaces
-    ├── sampleMetadata.ts # YAML sidecar parser/serializer
+    ├── sampleMetadata.ts # YAML sidecar parser/serializer ({ name, description })
     ├── wav.ts            # Pure PCM-to-WAV encoder & mono downmixer
     └── types/            # Shared ambient module declarations (strudel-web.d.ts)
 scripts/
@@ -81,7 +83,7 @@ User projects and user-level shared samples are stored **outside** the repositor
 - Linux with XDG: `$XDG_DATA_HOME/ai-music-studio/{projects,samples}`
 - Windows: `%APPDATA%\ai-music-studio\{projects,samples}`
 
-Sample resolution merges built-in `samples/`, user shared samples, and active project `samples/` (project-local overrides shared). Each sample can have a `.yaml` sidecar (`name`, `description`, `version`, `versions`) and versioned `.wav` files managed by `src/backend/sampleStore.ts`.
+Sample resolution merges built-in `samples/`, user shared samples, and active project `samples/` (project-local overrides shared). Each sample can have a `.yaml` metadata sidecar (`name`, `description`) managed by `src/backend/sampleStore.ts`. Each song project directory is a real Git repository (`src/backend/projectGit.ts`) tracking both `.strudel` tracks and project-local `samples/`, while shared samples remain untracked.
 
 ## Skills
 
@@ -98,7 +100,7 @@ Read the relevant skill before performing music production, sampling, or Strudel
 - **`.agents/skills/render-audio/SKILL.md`** — Render a Strudel track or isolated snippet (e.g. just a melody) to `.wav` via `npm run studio -- render` for audio inspection and troubleshooting.
 - **`.agents/skills/audio-analysis/SKILL.md`** — Analyze rendered tracks, isolated melodies, and reference audio (time-series pitch/onset tracking, spectrogram PNGs, and multi-stem mix balance & masking).
 - **`.agents/skills/musicgpt/SKILL.md`** — Generate local `.wav` audio from text, lyrics, or reference audio prompts and ask semantic questions about `.wav` files using the `musicgpt` CLI.
-- **`.agents/skills/sample-versioning/SKILL.md`** — Manage versioned audio samples using the flat `<id>.vN.wav` + `<id>.yaml` layout and the `npm run studio -- sample` CLI (`init`, `commit`, `amend`, `delete`).
+- **`.agents/skills/sample-versioning/SKILL.md`** — Manage Git-backed song projects (both `.strudel` tracks and project `samples/`) and plain `<id>.wav` + `<id>.yaml` sample sidecars so saving stays separate from committing.
 - **`.agents/skills/verify-sample/SKILL.md`** — Verify edited/recorded `.wav` samples (volume, audibility, sound character, pitch) before committing them.
 
 ## Conventions

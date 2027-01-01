@@ -4,7 +4,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commitSample, initSample } from '../../backend/sampleStore';
+import { commitProjectChanges } from '../../backend/projectGit';
+import { saveSample } from '../../backend/sampleStore';
 import type { SampleInfo } from '../../shared/protocol';
 import { parseSampleYaml } from '../../shared/sampleMetadata';
 import {
@@ -35,9 +36,12 @@ function SampleEditorHarness({
   handleRefreshSamples?: () => Promise<void>;
 }) {
   const [sample, setSample] = useState<SampleInfo | null>(initialSample);
+  const [gitRevision, setGitRevision] = useState(0);
   const ctx = {
     samplesRevision: 0,
+    gitRevision,
     handleRefreshSamples,
+    notifyGitChanged: () => setGitRevision((n) => n + 1),
   } as unknown as StudioContextValue;
 
   if (!sample) return <div>Sample removed</div>;
@@ -53,13 +57,11 @@ function SampleEditorHarness({
   );
 }
 
-async function seedProjectWithVersionedSample(
-  studio: TestStudioServer,
-): Promise<{
+async function seedProjectWithGitSample(studio: TestStudioServer): Promise<{
+  projectDir: string;
   projectSamplesDir: string;
   sample: SampleInfo;
 }> {
-  // Create a project via the real server and open its track so it becomes the active project
   const createRes = await studio.app.request('/projects', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -75,30 +77,33 @@ async function seedProjectWithVersionedSample(
   );
   expect(openRes.status).toBe(200);
 
-  // Create a 2-version sample on disk using the real sampleStore
-  const projectSamplesDir = path.join(
-    studio.projectsDir,
-    'test-song',
-    'samples',
-  );
-  const tmpWav = path.join(studio.studioHomeDir, 'seed.wav');
-  await fs.writeFile(tmpWav, Buffer.from('RIFF0000WAVEfmt '));
-  await initSample({
+  const projectDir = path.dirname(project.entryFile);
+  const projectSamplesDir = path.join(projectDir, 'samples');
+  const tmpWav1 = path.join(studio.studioHomeDir, 'seed1.wav');
+  const tmpWav2 = path.join(studio.studioHomeDir, 'seed2.wav');
+  await fs.writeFile(tmpWav1, Buffer.from('RIFF-TAKE-1'));
+  await fs.writeFile(tmpWav2, Buffer.from('RIFF-TAKE-2'));
+
+  await saveSample({
     samplesDir: projectSamplesDir,
     name: 'kick_punch',
-    wavPath: tmpWav,
+    wavPath: tmpWav1,
     displayName: 'Punchy Kick',
-    description: 'Initial recording',
-    revisionDescription: 'Raw take',
+    description: 'Raw take',
   });
-  await commitSample({
+  await commitProjectChanges(projectDir, { message: 'Add raw kick take' });
+
+  await saveSample({
     samplesDir: projectSamplesDir,
     name: 'kick_punch',
-    wavPath: tmpWav,
+    wavPath: tmpWav2,
+    displayName: 'Punchy Kick',
     description: 'Trimmed + normalized',
   });
+  await commitProjectChanges(projectDir, {
+    message: 'Trimmed and normalized kick',
+  });
 
-  // Fetch the SampleInfo from the real GET /project endpoint
   const treeRes = await studio.app.request('/project');
   expect(treeRes.status).toBe(200);
   const tree = (await treeRes.json()) as { projectSamples: SampleInfo[] };
@@ -108,10 +113,10 @@ async function seedProjectWithVersionedSample(
     throw new Error('Expected kick_punch sample to be defined');
   }
 
-  return { projectSamplesDir, sample };
+  return { projectDir, projectSamplesDir, sample };
 }
 
-describe('SampleEditor (real server integration)', () => {
+describe('SampleEditor (real server + Git integration)', () => {
   let studio: TestStudioServer;
 
   beforeEach(async () => {
@@ -122,43 +127,41 @@ describe('SampleEditor (real server integration)', () => {
     await studio.cleanup();
   });
 
-  it('switches active sample version on disk when clicking an older version card', async () => {
+  it('restores a previous committed version of a project sample from Git history', async () => {
     const user = userEvent.setup();
     const { projectSamplesDir, sample } =
-      await seedProjectWithVersionedSample(studio);
-    expect(sample.version).toBe(2);
+      await seedProjectWithGitSample(studio);
 
     render(<SampleEditorHarness initialSample={sample} />);
 
-    // v2 is initially active; v1 is clickable
-    const v1Button = screen.getByRole('button', { name: /v1/i });
-    const v2Button = screen.getByRole('button', { name: /v2/i });
-    expect(v2Button).toBeDisabled();
-    expect(v1Button).toBeEnabled();
-
-    await user.click(v1Button);
-
-    // UI refreshes from real GET /project and marks v1 as Active
+    // Both Git commits appear in sample history
     await waitFor(() => {
       expect(
-        screen.getByRole('button', { name: /v1.*active/i }),
-      ).toBeDisabled();
+        screen.getByText(/trimmed and normalized kick/i),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/add raw kick take/i)).toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: /v2/i })).toBeEnabled();
 
-    // Verify the .yaml sidecar on disk was actually updated to version: 1
-    const yamlText = await fs.readFile(
-      path.join(projectSamplesDir, 'kick_punch.yaml'),
-      'utf8',
-    );
-    const parsed = parseSampleYaml(yamlText, 'kick_punch');
-    expect(parsed.version).toBe(1);
+    // Click Restore on the older commit
+    await user.click(screen.getByRole('button', { name: /^restore$/i }));
+
+    // Working-tree sample file is restored to take 1 and marked modified in Git
+    await waitFor(async () => {
+      const content = await fs.readFile(
+        path.join(projectSamplesDir, 'kick_punch.wav'),
+        'utf8',
+      );
+      expect(content).toBe('RIFF-TAKE-1');
+    });
+    await waitFor(() => {
+      expect(screen.getByText(/modified/i)).toBeInTheDocument();
+    });
   });
 
-  it('persists edited sample metadata to the .yaml sidecar on disk', async () => {
+  it('persists edited sample metadata to the .yaml sidecar on disk without auto-committing', async () => {
     const user = userEvent.setup();
     const { projectSamplesDir, sample } =
-      await seedProjectWithVersionedSample(studio);
+      await seedProjectWithGitSample(studio);
 
     render(<SampleEditorHarness initialSample={sample} />);
 
@@ -180,21 +183,24 @@ describe('SampleEditor (real server integration)', () => {
       expect(parsed.name).toBe('Tight 909 Kick');
       expect(parsed.description).toBe('Tuned to C2, crisp transient');
     });
+
+    // Uncommitted change is immediately surfaced in Git history card
+    await waitFor(() => {
+      expect(screen.getByText(/modified/i)).toBeInTheDocument();
+    });
   });
 
   it('requires confirmation before deleting a sample from disk', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     const { projectSamplesDir, sample } =
-      await seedProjectWithVersionedSample(studio);
+      await seedProjectWithGitSample(studio);
 
     render(<SampleEditorHarness initialSample={sample} onClose={onClose} />);
 
-    // Clicking Delete opens confirmation modal without deleting yet
     await user.click(screen.getByRole('button', { name: /^delete$/i }));
     expect(screen.getByText(/delete sample/i)).toBeInTheDocument();
 
-    // Confirm deletion inside the confirmation dialog
     const dialog = screen.getByRole('dialog', { name: /delete sample/i });
     await user.click(within(dialog).getByRole('button', { name: /^delete$/i }));
 

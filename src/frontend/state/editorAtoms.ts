@@ -3,7 +3,11 @@
  */
 import { atom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
-import type { ProjectTreeResponse, SampleInfo } from '../../shared/protocol';
+import type {
+  ProjectGitStatus,
+  ProjectTreeResponse,
+  SampleInfo,
+} from '../../shared/protocol';
 
 /** Whether Vim keybindings and motions are enabled in the code editor. */
 export const vimModeAtom = atomWithStorage('ai-music-studio:vim-mode', false);
@@ -31,3 +35,15 @@ export const timelineHeightAtom = atomWithStorage(
   'ai-music-studio:timeline-height',
   160,
 );
+
+/** Whether the right-hand Git History panel is open. */
+export const gitPanelOpenAtom = atomWithStorage(
+  'ai-music-studio:git-panel-open',
+  false,
+);
+
+/** Current Git status for the active project (`null` when no project is open). */
+export const projectGitStatusAtom = atom<ProjectGitStatus | null>(null);
+
+/** Monotonic trigger used to focus the commit message input when Commit is clicked in the header. */
+export const commitPromptRequestAtom = atom(0);

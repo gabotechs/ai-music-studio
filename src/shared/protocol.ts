@@ -15,20 +15,9 @@ export interface BarRange {
   endBar: number;
 }
 
-/** A single saved revision entry in a sample's `.yaml` sidecar. */
-export interface SampleVersionEntry {
-  /** Monotonic version number (1 = original). */
-  version: number;
-  /** ISO-8601 timestamp when this version was created. */
-  createdAt: string;
-  /** Revision-specific description of this version. */
-  description: string;
-  /** Path to this version's `.wav` file, relative to the `.yaml` sidecar. */
-  path: string;
-}
-
 /** Name of a Server-Sent Event pushed from the server to the browser on `GET /events`. */
-export type StudioEventName = 'connected' | 'play' | 'stop' | 'samples-changed';
+export type StudioEventName =
+  'connected' | 'play' | 'stop' | 'samples-changed' | 'git-changed';
 
 /** SSE payload for the `play` event (Server -> Browser). */
 export interface PlayCommand {
@@ -195,6 +184,56 @@ export interface SaveSampleResponse {
   scope: SampleScope;
 }
 
+/** Working-tree change status reported by Git for a project file. */
+export type GitFileChangeStatus =
+  'modified' | 'added' | 'deleted' | 'untracked' | 'renamed';
+
+/** A single changed file in a project's Git working tree. */
+export interface GitFileChange {
+  /** Relative POSIX path inside the project folder (e.g. `"track.strudel"`, `"samples/kick.wav"`). */
+  path: string;
+  /** Working-tree status of the file. */
+  status: GitFileChangeStatus;
+  /** High-level category for grouping in the UI. */
+  kind: 'track' | 'sample' | 'other';
+}
+
+/** A single Git commit entry from a project's history. */
+export interface GitCommitEntry {
+  /** Full 40-char commit SHA. */
+  hash: string;
+  /** Abbreviated commit SHA. */
+  shortHash: string;
+  /** ISO-8601 author date. */
+  date: string;
+  /** Commit author name. */
+  author: string;
+  /** First-line commit subject. */
+  message: string;
+  /** Branch or tag names pointing at this commit (e.g. `["main"]`). */
+  refs: string[];
+  /** Whether `HEAD` currently points at this commit. */
+  isHead: boolean;
+}
+
+/** Git repository status for the active project. */
+export interface ProjectGitStatus {
+  /** Whether the project directory has a `.git` repository. */
+  initialized: boolean;
+  /** Current checked-out branch name (e.g. `"main"`), or `null` when detached/unborn. */
+  branch: string | null;
+  /** Current `HEAD` full commit SHA, or `null` if no commits exist yet. */
+  head: string | null;
+  /** Current `HEAD` short commit SHA, or `null` if no commits exist yet. */
+  headShort: string | null;
+  /** Whether `HEAD` is detached on a specific commit. */
+  detached: boolean;
+  /** Uncommitted working-tree changes across the project. */
+  changes: GitFileChange[];
+  /** Convenience flag equal to `changes.length > 0`. */
+  hasChanges: boolean;
+}
+
 /** Metadata and playback info for a single local audio sample. */
 export interface SampleInfo {
   /** Strudel sound key (filename without extension, e.g. `"bluebass_one"`). */
@@ -209,10 +248,18 @@ export interface SampleInfo {
   description: string;
   /** Whether a `.yaml` metadata sidecar exists on disk. */
   hasMetadata: boolean;
-  /** Currently active version number (if versioned). */
-  version?: number;
-  /** Timeline of saved versions for this sample. */
-  versions?: SampleVersionEntry[];
+  /** Uncommitted Git status for project-scoped samples (`undefined` when clean or shared). */
+  gitStatus?: GitFileChangeStatus;
+}
+
+/** Metadata and Git status for a single `.strudel` track in a project. */
+export interface TrackInfo {
+  /** Track filename (e.g. `"track.strudel"`). */
+  name: string;
+  /** Absolute path to the working copy `.strudel` file on disk. */
+  file: string;
+  /** Uncommitted Git status (`undefined` when clean). */
+  gitStatus?: GitFileChangeStatus;
 }
 
 /** Response body for `GET /project`. */
@@ -221,7 +268,7 @@ export interface ProjectTreeResponse {
   /** Active project folder name under `projects/`, or `null` if none. */
   projectName: string | null;
   /** `.strudel` files in the active project. */
-  tracks: Array<{ name: string; file: string }>;
+  tracks: TrackInfo[];
   /** Project-local samples in `projects/<name>/samples/`. */
   projectSamples: SampleInfo[];
   /** Shared samples in `samples/`. */
@@ -302,9 +349,82 @@ export interface DeleteProjectResponse {
   activeFile: string | null;
 }
 
-/** Request body for `POST /samples/version`. */
-export interface SetSampleVersionRequest {
-  scope: SampleScope;
-  id: string;
-  version: number;
+/** Response body for `GET /git/status`. */
+export interface ProjectGitStatusResponse {
+  ok: true;
+  projectName: string | null;
+  status: ProjectGitStatus | null;
+}
+
+/** Response body for `GET /git/history`. */
+export interface ProjectGitHistoryResponse {
+  ok: true;
+  projectName: string | null;
+  status: ProjectGitStatus | null;
+  commits: GitCommitEntry[];
+}
+
+/** Response body for `GET /git/diff`. */
+export interface GitDiffResponse {
+  ok: true;
+  diff: string;
+}
+
+/** Response body for `GET /git/file`. */
+export interface GitShowFileResponse {
+  ok: true;
+  ref: string;
+  path: string;
+  content: string;
+}
+
+/** Request body for `POST /git/commit`. */
+export interface GitCommitRequest {
+  /** Commit message (optional only when `amend` is `true`). */
+  message?: string;
+  /** Optional relative paths inside the project to stage; omits to stage all changes. */
+  paths?: string[];
+  /** Optional unsaved track buffer to write to disk before committing. */
+  saveFile?: { file: string; code: string };
+  /** Amend the latest commit instead of creating a new one. */
+  amend?: boolean;
+}
+
+/** Response body for `POST /git/commit`. */
+export interface GitCommitResponse {
+  ok: true;
+  commit: GitCommitEntry;
+  status: ProjectGitStatus;
+}
+
+/** Request body for `POST /git/checkout`. */
+export interface GitCheckoutRequest {
+  /** Commit SHA or branch name (e.g. `"main"`) to check out. */
+  ref: string;
+  /** Discard uncommitted changes before checking out when `true`. */
+  force?: boolean;
+}
+
+/** Response body for `POST /git/checkout`. */
+export interface GitCheckoutResponse {
+  ok: true;
+  status: ProjectGitStatus;
+  /** Updated active `.strudel` file contents after checkout, if the active file exists. */
+  activeFileCode: string | null;
+}
+
+/** Request body for `POST /git/restore`. */
+export interface GitRestoreFilesRequest {
+  /** Relative project paths to restore (or omit to discard all uncommitted changes to HEAD). */
+  paths?: string[];
+  /** Commit SHA or ref to restore from; omit to discard uncommitted changes back to `HEAD`. */
+  ref?: string;
+}
+
+/** Response body for `POST /git/restore`. */
+export interface GitRestoreFilesResponse {
+  ok: true;
+  status: ProjectGitStatus;
+  /** Updated active `.strudel` file contents after restore, if the active file exists. */
+  activeFileCode: string | null;
 }

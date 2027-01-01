@@ -16,12 +16,7 @@ import {
   parseRenderMetaHeader,
   parseStemList,
 } from '../backend/renderOptions.ts';
-import {
-  amendSample,
-  commitSample,
-  deleteSample,
-  initSample,
-} from '../backend/sampleStore.ts';
+import { deleteSample, saveSample } from '../backend/sampleStore.ts';
 import { createStudioServer } from '../backend/server.ts';
 import {
   type BarRange,
@@ -138,9 +133,7 @@ const program = new Command();
 
 program
   .name('ai-music-studio')
-  .description(
-    'CLI for AI Music Studio playback, projects, and sample versioning',
-  )
+  .description('CLI for AI Music Studio playback, projects, and local samples')
   .version('0.1.0');
 
 program
@@ -341,12 +334,16 @@ program
 
 const sampleCmd = program
   .command('sample')
-  .description('Manage versioned audio samples (.wav + .yaml)');
+  .description('Manage local audio samples (.wav + .yaml metadata)');
 
 sampleCmd
-  .command('init <name> <wavPath>')
-  .description('Initialize a new versioned sample (v1) from a .wav file')
+  .command('save <name> <wavPath>')
+  .alias('init')
+  .description(
+    'Save or update a sample (.wav + .yaml metadata); commit separately with git',
+  )
   .option('-d, --description <desc>', 'Sample description', '')
+  .option('--display-name <label>', 'Human-friendly sample display name')
   .option(
     '-p, --project <project>',
     'Target project name (uses <project>/samples)',
@@ -356,68 +353,19 @@ sampleCmd
     async (
       name: string,
       wavPath: string,
-      opts: { description?: string; project?: string; dir?: string },
+      opts: {
+        description?: string;
+        displayName?: string;
+        project?: string;
+        dir?: string;
+      },
     ) => {
       const samplesDir = resolveSamplesTargetDir(opts);
-      const res = await initSample({
+      const res = await saveSample({
         samplesDir,
         name,
         wavPath,
-        description: opts.description,
-      });
-      await notifySamplesChanged();
-      console.log(JSON.stringify(res, null, 2));
-    },
-  );
-
-sampleCmd
-  .command('commit <name> <wavPath>')
-  .description('Commit a new revision (vN+1) to an existing sample')
-  .option('-d, --description <desc>', 'Revision description', '')
-  .option(
-    '-p, --project <project>',
-    'Target project name (uses <project>/samples)',
-  )
-  .option('--dir <dir>', 'Explicit samples directory path')
-  .action(
-    async (
-      name: string,
-      wavPath: string,
-      opts: { description?: string; project?: string; dir?: string },
-    ) => {
-      const samplesDir = resolveSamplesTargetDir(opts);
-      const res = await commitSample({
-        samplesDir,
-        name,
-        wavPath,
-        description: opts.description,
-      });
-      await notifySamplesChanged();
-      console.log(JSON.stringify(res, null, 2));
-    },
-  );
-
-sampleCmd
-  .command('amend <name> <wavPath>')
-  .alias('ammend')
-  .description('Overwrite the latest revision of an existing sample')
-  .option('-d, --description <desc>', 'Updated revision description')
-  .option(
-    '-p, --project <project>',
-    'Target project name (uses <project>/samples)',
-  )
-  .option('--dir <dir>', 'Explicit samples directory path')
-  .action(
-    async (
-      name: string,
-      wavPath: string,
-      opts: { description?: string; project?: string; dir?: string },
-    ) => {
-      const samplesDir = resolveSamplesTargetDir(opts);
-      const res = await amendSample({
-        samplesDir,
-        name,
-        wavPath,
+        displayName: opts.displayName,
         description: opts.description,
       });
       await notifySamplesChanged();
@@ -427,9 +375,7 @@ sampleCmd
 
 sampleCmd
   .command('delete <name>')
-  .description(
-    'Delete a sample, its .yaml sidecar, and all versioned .wav files',
-  )
+  .description('Delete a sample audio file and its .yaml metadata sidecar')
   .option(
     '-p, --project <project>',
     'Target project name (uses <project>/samples)',

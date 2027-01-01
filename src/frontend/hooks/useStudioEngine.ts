@@ -30,6 +30,7 @@ export interface StudioEngineState {
   activeFile: string | null;
   localSamples: string[];
   samplesRevision: number;
+  gitRevision: number;
   dirty: boolean;
   handleUnlock: () => Promise<void>;
   handleSave: (code: string) => Promise<void>;
@@ -41,6 +42,9 @@ export interface StudioEngineState {
   handleRelocateActiveFile: (filePath: string) => Promise<void>;
   handleCloseFile: () => Promise<void>;
   handleRefreshSamples: () => Promise<string[]>;
+  handleApplyTrackCode: (code: string) => Promise<void>;
+  markTrackSaved: (code: string) => void;
+  notifyGitChanged: () => void;
   handleEditorChange: (value: string) => void;
 }
 
@@ -53,6 +57,7 @@ export function useStudioEngine(
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [localSamples, setLocalSamples] = useState<string[]>([]);
   const [samplesRevision, setSamplesRevision] = useState(0);
+  const [gitRevision, setGitRevision] = useState(0);
   const [dirty, setDirty] = useState(false);
 
   const savedCodeRef = useRef('');
@@ -189,6 +194,10 @@ export function useStudioEngine(
           // Ignore transient refresh errors
         }
       });
+
+      events.addEventListener('git-changed', () => {
+        setGitRevision((n) => n + 1);
+      });
     }
 
     start().catch(() => {
@@ -220,6 +229,7 @@ export function useStudioEngine(
 
     if (activeFile && activeFile !== '(inline)') {
       await saveTrackFile({ file: activeFile, code });
+      setGitRevision((n) => n + 1);
     }
     savedCodeRef.current = code;
     setDirty(false);
@@ -247,6 +257,7 @@ export function useStudioEngine(
 
       if (activeFile && activeFile !== '(inline)') {
         await saveTrackFile({ file: activeFile, code });
+        setGitRevision((n) => n + 1);
       }
 
       await sendAck({
@@ -400,6 +411,45 @@ export function useStudioEngine(
     return samples;
   }
 
+  async function handleApplyTrackCode(code: string) {
+    savedCodeRef.current = code;
+    editorRef.current?.setValue(code);
+    editorRef.current?.setError(null);
+    setDirty(false);
+
+    if (status === 'playing') {
+      try {
+        const result = await playPatch(code);
+        setAudioState(result.audioState);
+        setLocalSamples(result.localSamples);
+        setStatus('playing');
+      } catch (err) {
+        setStatus('error');
+        editorRef.current?.setError(err);
+      }
+      return;
+    }
+
+    try {
+      await validatePatch(code);
+      editorRef.current?.setError(null);
+      if (status === 'error') {
+        setStatus('stopped');
+      }
+    } catch (err) {
+      editorRef.current?.setError(err);
+    }
+  }
+
+  function markTrackSaved(code: string) {
+    savedCodeRef.current = code;
+    setDirty(false);
+  }
+
+  function notifyGitChanged() {
+    setGitRevision((n) => n + 1);
+  }
+
   function handleEditorChange(value: string) {
     setDirty(value !== savedCodeRef.current);
   }
@@ -410,6 +460,7 @@ export function useStudioEngine(
     activeFile,
     localSamples,
     samplesRevision,
+    gitRevision,
     dirty,
     handleUnlock,
     handleSave,
@@ -421,6 +472,9 @@ export function useStudioEngine(
     handleRelocateActiveFile,
     handleCloseFile,
     handleRefreshSamples,
+    handleApplyTrackCode,
+    markTrackSaved,
+    notifyGitChanged,
     handleEditorChange,
   };
 }

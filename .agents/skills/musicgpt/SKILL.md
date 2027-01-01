@@ -43,7 +43,7 @@ Key flags: `-m/--model`, `-s/--secs` (default `10`), `-o/--output`, `-a/--audio`
 
 - **Always include negative constraints** (`"no drums, no bass, no other instruments"`, `"acapella voice only"`) so generated stems stay isolated.
 - **For playable pitched instruments**, explicitly prompt `"one single monophonic <instrument> note C3, pure fundamental pitch, short decay into silence, no chords"` — without `"monophonic ... no chords"`, models often output a dyad/chord. Verify with **`sample-instrument`** (`measure_pitch.py`) and tune the `.wav` to `C2` (`65.41 Hz`) before committing.
-- **Expect `0.0 dBFS` peaks and extra tail**: trim silence/tails, apply short edge fades, and normalize to `-1.5` to `-3 dBFS`, then verify with **`verify-sample`** before committing via **`sample-versioning`** (`ai-music-studio sample init ...`).
+- **Expect `0.0 dBFS` peaks and extra tail**: trim silence/tails, apply short edge fades, and normalize to `-1.5` to `-3 dBFS`, then verify with **`verify-sample`** before saving via `ai-music-studio sample save ...` and committing with Git.
 - **Slicing tempo-locked loops**: `stable-audio-3-medium` tracks requested BPM closely, but bar 1 can have a slight pickup — inspect onsets and slice an exact 2-bar window (`(60 / BPM) * 8`) starting on bar 2 for tight `.loopAt(2)` playback. Resample `magenta-rt2-*` outputs from 48 kHz to 44.1 kHz if needed.
 
 ## 3. Ask Questions About Audio (`musicgpt ask`)

@@ -8,6 +8,43 @@
   background-color: #18181b !important;
 }
 
+/* VS Code–style Git gutter change indicators in Monaco Editor */
+.monaco-editor .git-gutter-added {
+  border-left: 3px solid #34d399;
+  margin-left: 3px;
+}
+
+.monaco-editor .git-gutter-modified {
+  border-left: 3px solid #38bdf8;
+  margin-left: 3px;
+}
+
+.monaco-editor .git-gutter-deleted-below::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  bottom: -4px;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid #fb7185;
+  pointer-events: none;
+}
+
+.monaco-editor .git-gutter-deleted-above::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: -4px;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid #fb7185;
+  pointer-events: none;
+}
+
 .sample-row-active {
   border-color: color-mix(in srgb, var(--sample-color) 42%, transparent);
   background-color: color-mix(in srgb, var(--sample-color) 11%, transparent);

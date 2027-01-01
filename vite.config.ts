@@ -36,6 +36,7 @@ export default defineConfig({
       '/save': serverTarget,
       '/project': serverTarget,
       '/projects': serverTarget,
+      '/git': serverTarget,
     },
   },
 });

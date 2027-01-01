@@ -3,14 +3,29 @@
  * one-click microphone sample recording, and playback/unlock controls.
  */
 
-import { useAtom } from 'jotai';
-import { Disc3, Mic, Play, Save, Square, Volume2, VolumeX } from 'lucide-react';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import {
+  Disc3,
+  GitBranch,
+  GitCommitHorizontal,
+  Mic,
+  Play,
+  Save,
+  Square,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { SampleScope } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
 import { useAudioRecorder } from '../hooks/useAudioRecorder';
 import { uploadRecordedSample } from '../lib/api';
-import { vimModeAtom } from '../state/editorAtoms.ts';
+import {
+  commitPromptRequestAtom,
+  gitPanelOpenAtom,
+  projectGitStatusAtom,
+  vimModeAtom,
+} from '../state/editorAtoms.ts';
 
 function formatElapsed(ms: number): string {
   const totalSec = ms / 1000;
@@ -46,6 +61,13 @@ export function StudioHeader() {
   const [savingSample, setSavingSample] = useState(false);
   const [recordError, setRecordError] = useState<string | null>(null);
   const [vimMode, setVimMode] = useAtom(vimModeAtom);
+  const [gitPanelOpen, setGitPanelOpen] = useAtom(gitPanelOpenAtom);
+  const gitStatus = useAtomValue(projectGitStatusAtom);
+  const setCommitPromptRequest = useSetAtom(commitPromptRequestAtom);
+
+  const hasProjectGit = gitStatus !== null;
+  const hasUncommittedChanges = dirty || Boolean(gitStatus?.hasChanges);
+  const changeCount = gitStatus?.changes.length ?? 0;
 
   async function handleToggleRecord() {
     setRecordError(null);
@@ -195,6 +217,51 @@ export function StudioHeader() {
           >
             <Save className="h-3 w-3" />
             Save (⌘S)
+          </button>
+        )}
+        {hasProjectGit && hasUncommittedChanges && (
+          <button
+            type="button"
+            onClick={() => {
+              setGitPanelOpen(true);
+              setCommitPromptRequest((n) => n + 1);
+            }}
+            title="Commit project changes with Git"
+            className="inline-flex items-center gap-1 rounded-md bg-sky-500/20 px-3 py-1 text-xs font-medium text-sky-200 hover:bg-sky-500/30"
+          >
+            <GitCommitHorizontal className="h-3.5 w-3.5" />
+            Commit
+          </button>
+        )}
+        {hasProjectGit && (
+          <button
+            type="button"
+            onClick={() => setGitPanelOpen((prev) => !prev)}
+            aria-pressed={gitPanelOpen}
+            title="Toggle project Git history"
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+              gitPanelOpen
+                ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40 hover:bg-emerald-500/30'
+                : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100'
+            }`}
+          >
+            <GitBranch className="h-3 w-3" />
+            <span className="font-mono">
+              {gitStatus.branch ?? gitStatus.headShort ?? 'git'}
+            </span>
+            {hasUncommittedChanges && (
+              <span
+                aria-hidden="true"
+                className="inline-flex items-center gap-1"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                {changeCount > 0 && (
+                  <span className="font-mono text-[10px] text-amber-300">
+                    {changeCount}
+                  </span>
+                )}
+              </span>
+            )}
           </button>
         )}
         <button
