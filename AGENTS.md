@@ -84,7 +84,7 @@ Sample resolution merges built-in `samples/`, user shared samples, and active pr
 
 Read the relevant skill before performing music production, sampling, or Strudel workflows:
 
-- **`.agents/skills/setup-strudel/SKILL.md`** — Set up and verify local Strudel playback, bootstrap a workstation, or diagnose silent playback.
+- **`.agents/skills/setup-strudel/SKILL.md`** — Check required workstation tools (Node, Git, Chrome, `ffmpeg`, `yt-dlp`, `musicgpt`), detect/reuse or spawn the studio server in standard or repo dev mode, and diagnose playback/connection issues.
 - **`.agents/skills/strudel-api/SKILL.md`** — Strudel live-coding API reference (mini-notation, synthesis, sampling, effects, modulation, pattern transforms, arrangement, and live-editing verification).
 - **`.agents/skills/basslines/SKILL.md`** — Write, layer, and mix basslines in Strudel and balance low-end gain against melodies.
 - **`.agents/skills/recreate-song/SKILL.md`** — Workflow for covering, transcribing, or recreating existing songs from verified scores/MIDI/tabs instead of guessing from memory.
