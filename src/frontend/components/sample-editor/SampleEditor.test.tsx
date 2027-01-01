@@ -370,4 +370,84 @@ describe('SampleEditor (real server + Git integration)', () => {
       '/samples/__project/test-song/kick_punch.wav?v=1',
     );
   });
+
+  it('shows an uncommitted sample as a dirty working-tree version in Git history and commits it', async () => {
+    const user = userEvent.setup();
+    const { projectSamplesDir } = await seedProjectWithGitSample(studio);
+
+    const tmpNew = path.join(studio.studioHomeDir, 'hs_kick.wav');
+    await fs.writeFile(tmpNew, Buffer.from('RIFF-UNCOMMITTED-KICK'));
+    await saveSample({
+      samplesDir: projectSamplesDir,
+      name: 'hs_kick',
+      wavPath: tmpNew,
+      displayName: 'Hardstyle Kick',
+      description: 'Draft take',
+    });
+
+    const treeRes = await studio.app.request('/project');
+    const tree = (await treeRes.json()) as ProjectTreeResponse;
+    const uncommitted = tree.projectSamples.find((s) => s.id === 'hs_kick');
+    expect(uncommitted).toBeDefined();
+    if (!uncommitted) throw new Error('Expected hs_kick sample');
+
+    render(<SampleEditorHarness tree={tree} initialSample={uncommitted} />);
+
+    // Dirty working-tree entry is visible in Git history with audio preview
+    await waitFor(() => {
+      expect(screen.getByText(/working tree/i)).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /preview uncommitted version/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Committing replaces the dirty working-tree row with the committed entry
+    await user.type(
+      screen.getByLabelText(/commit message for hs_kick/i),
+      'Add hardstyle kick',
+    );
+    await user.click(screen.getByRole('button', { name: /^commit$/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(/working tree/i)).not.toBeInTheDocument();
+      expect(screen.getByText('Add hardstyle kick')).toBeInTheDocument();
+      expect(screen.getByText(/^clean$/i)).toBeInTheDocument();
+    });
+  });
+
+  it('shows a dirty working-tree entry above committed history when a committed sample is modified and lets the user discard it', async () => {
+    const user = userEvent.setup();
+    const { projectSamplesDir, tree, sample } =
+      await seedProjectWithGitSample(studio);
+
+    // Modify the committed sample on disk after tree was loaded (stale tree)
+    await fs.writeFile(
+      path.join(projectSamplesDir, 'kick_punch.wav'),
+      Buffer.from('RIFF-DIRTY-TAKE-3'),
+    );
+
+    render(<SampleEditorHarness tree={tree} initialSample={sample} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/working tree/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/trimmed and normalized kick/i),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /preview uncommitted version/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Discard reverts the dirty working copy back to the latest commit
+    await user.click(screen.getByRole('button', { name: /^discard$/i }));
+
+    await waitFor(async () => {
+      expect(screen.queryByText(/working tree/i)).not.toBeInTheDocument();
+      const content = await fs.readFile(
+        path.join(projectSamplesDir, 'kick_punch.wav'),
+        'utf8',
+      );
+      expect(content).toBe('RIFF-TAKE-2');
+    });
+  });
 });
