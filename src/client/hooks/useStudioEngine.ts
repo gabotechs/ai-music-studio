@@ -7,6 +7,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { PlayCommand, StopCommand } from '../../shared/protocol';
 import type { TrackEditorHandle } from '../components/TrackEditor';
 import { fetchTrackFile, saveTrackFile, sendAck } from '../lib/api';
+import { setActiveMixerFile } from '../lib/mixerStore';
 import {
   bootStrudel,
   ensureAudio,
@@ -55,6 +56,10 @@ export function useStudioEngine(
   const activeFileRef = useRef<string | null>(null);
 
   useEffect(() => {
+    setActiveMixerFile(activeFile);
+  }, [activeFile]);
+
+  useEffect(() => {
     let events: EventSource | null = null;
     let cancelled = false;
 
@@ -99,9 +104,10 @@ export function useStudioEngine(
       events.addEventListener('play', async (ev) => {
         const { id, code, file } = JSON.parse(ev.data) as PlayCommand;
         editorRef.current?.setError(null);
+        const nextFile = file || '(inline)';
+        setActiveMixerFile(nextFile);
         try {
           const result = await playPatch(code);
-          const nextFile = file || '(inline)';
           const fileChanged = activeFileRef.current !== nextFile;
           activeFileRef.current = nextFile;
 

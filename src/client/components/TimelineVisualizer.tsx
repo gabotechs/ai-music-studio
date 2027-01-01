@@ -10,9 +10,12 @@ import {
   Activity,
   ChevronDown,
   ChevronUp,
+  Headphones,
   Pause,
   Play,
   RotateCcw,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   useEffect,
@@ -23,6 +26,14 @@ import {
 } from 'react';
 import type { SampleInfo } from '../../shared/protocol';
 import { useStudio } from '../context/StudioContext';
+import {
+  getMixerSnapshot,
+  isLaneAudible,
+  resetActiveMixer,
+  subscribeMixer,
+  toggleLaneMute,
+  toggleLaneSolo,
+} from '../lib/mixerStore';
 import { getPlaybackSnapshot, seekPlayback } from '../lib/strudel';
 import { computeTimelineWindow, formatTimelineSeconds } from '../lib/timeline';
 import { getTimelineSnapshot, subscribeTimeline } from '../lib/timelineStore';
@@ -37,7 +48,7 @@ const VIEW_WINDOW_PRESETS = [8, 16, 32] as const;
 type ViewWindowOption = 'all' | (typeof VIEW_WINDOW_PRESETS)[number];
 
 const RULER_HEIGHT = 22;
-const GUTTER_WIDTH = 112;
+const GUTTER_WIDTH = 160;
 const MIN_LANE_HEIGHT = 28;
 const DEFAULT_TIMELINE_HEIGHT = 160;
 const MIN_TIMELINE_HEIGHT = 80;
@@ -46,6 +57,7 @@ const MAX_TIMELINE_HEIGHT = 520;
 interface CachedStaticLayer {
   canvas: HTMLCanvasElement;
   code: string;
+  mixerKey: string;
   viewStart: number;
   viewEnd: number;
   width: number;
@@ -76,6 +88,7 @@ export function TimelineVisualizer() {
   const { status, evaluateCurrent, handlePause, handleResume, handleStop } =
     useStudio();
   const timeline = useSyncExternalStore(subscribeTimeline, getTimelineSnapshot);
+  const mixer = useSyncExternalStore(subscribeMixer, getMixerSnapshot);
   const projectTree = useAtomValue(projectTreeAtom);
   const setSelectedSample = useSetAtom(selectedSampleAtom);
   const [visible, setVisible] = useAtom(timelineVisibleAtom);
@@ -102,6 +115,14 @@ export function TimelineVisualizer() {
     }
     return map;
   }, [projectTree]);
+
+  const hasActiveMixerState = useMemo(
+    () =>
+      timeline.lanes.some(
+        (lane) => mixer.muted.has(lane.name) || mixer.soloed.has(lane.name),
+      ),
+    [timeline.lanes, mixer],
+  );
 
   const contentHeight = Math.max(
     canvasSize.height > 0 ? canvasSize.height : height,
@@ -199,6 +220,7 @@ export function TimelineVisualizer() {
       if (
         !staticLayer ||
         staticLayer.code !== cachedCode ||
+        staticLayer.mixerKey !== mixer.versionKey ||
         staticLayer.viewStart !== viewStart ||
         staticLayer.viewEnd !== viewEnd ||
         staticLayer.width !== width ||
@@ -281,13 +303,14 @@ export function TimelineVisualizer() {
               const w = Math.max(2, rawW - 1);
               const y = plotY + laneIdx * laneH + padY;
               const color = ev.color ?? lanes[laneIdx].color;
+              const audible = isLaneAudible(ev.lane, mixer, lanes);
 
-              octx.globalAlpha = 0.38;
+              octx.globalAlpha = audible ? 0.38 : 0.11;
               octx.fillStyle = color;
               if (w >= 6) {
                 drawRoundedRect(octx, x, y, w, blockH, 3);
                 octx.fill();
-                octx.globalAlpha = 0.75;
+                octx.globalAlpha = audible ? 0.75 : 0.22;
                 octx.strokeStyle = color;
                 octx.lineWidth = 0.75;
                 octx.stroke();
@@ -296,7 +319,7 @@ export function TimelineVisualizer() {
               }
 
               if (w >= 26 && blockH >= 12) {
-                octx.globalAlpha = 1;
+                octx.globalAlpha = audible ? 1 : 0.3;
                 octx.fillStyle = '#f4f4f5';
                 octx.font =
                   '10px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -318,6 +341,7 @@ export function TimelineVisualizer() {
         staticLayer = {
           canvas: offscreen,
           code: cachedCode,
+          mixerKey: mixer.versionKey,
           viewStart,
           viewEnd,
           width,
@@ -343,6 +367,7 @@ export function TimelineVisualizer() {
 
         for (const ev of events) {
           if (loopPos < ev.start || loopPos >= ev.end) continue;
+          if (!isLaneAudible(ev.lane, mixer, lanes)) continue;
           const laneIdx = laneIndexMap.get(ev.lane);
           if (laneIdx === undefined) continue;
 
@@ -468,7 +493,7 @@ export function TimelineVisualizer() {
       container?.removeEventListener('scroll', handleScroll);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [visible, status, timeline, viewWindow, canvasSize, contentHeight]);
+  }, [visible, status, timeline, mixer, viewWindow, canvasSize, contentHeight]);
 
   function seekFromClientX(clientX: number) {
     const canvas = canvasRef.current;
@@ -678,46 +703,104 @@ export function TimelineVisualizer() {
           >
             <div
               style={{ height: RULER_HEIGHT }}
-              className="sticky top-0 z-10 flex shrink-0 items-center border-b border-zinc-800 bg-zinc-900 px-2.5 font-mono text-[10px] text-zinc-500"
+              className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-900 px-2.5 font-mono text-[10px] text-zinc-500"
             >
-              TRACK
+              <span>TRACK</span>
+              {hasActiveMixerState && (
+                <button
+                  type="button"
+                  onClick={resetActiveMixer}
+                  title="Clear all mute and solo states for this file"
+                  className="cursor-pointer rounded px-1 py-0.5 text-[10px] font-medium text-amber-300 transition-colors hover:bg-zinc-800 hover:text-amber-200"
+                >
+                  Reset
+                </button>
+              )}
             </div>
             <div className="flex flex-1 flex-col">
               {timeline.lanes.map((lane, idx) => {
                 const sample = sampleById.get(lane.name);
-                const rowClass = `flex w-full min-w-0 flex-1 items-center gap-1.5 overflow-hidden px-2.5 text-left font-mono text-[11px] ${
-                  idx > 0 ? 'border-t border-[#1f1f23]' : ''
+                const isMuted = mixer.muted.has(lane.name);
+                const isSoloed = mixer.soloed.has(lane.name);
+                const audible = isLaneAudible(lane.name, mixer, timeline.lanes);
+                const labelClass = `flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-left font-mono text-[11px] transition-opacity ${
+                  audible ? 'opacity-100' : 'opacity-40'
                 }`;
-                if (sample) {
-                  return (
-                    <button
-                      key={lane.name}
-                      type="button"
-                      onClick={() => setSelectedSample(sample)}
-                      title={`Open ${sample.name} in Sample Editor`}
-                      className={`${rowClass} cursor-pointer text-zinc-300 transition-colors hover:bg-zinc-800/80 hover:text-zinc-50`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-1.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: lane.color }}
-                      />
-                      <span className="truncate">{lane.name}</span>
-                    </button>
-                  );
-                }
+
                 return (
                   <div
                     key={lane.name}
-                    title={lane.name}
-                    className={`${rowClass} cursor-default text-zinc-400`}
+                    data-lane-audible={audible ? 'true' : 'false'}
+                    className={`flex w-full min-w-0 flex-1 items-center gap-1.5 overflow-hidden px-2 ${
+                      idx > 0 ? 'border-t border-[#1f1f23]' : ''
+                    }`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: lane.color }}
-                    />
-                    <span className="truncate">{lane.name}</span>
+                    {sample ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSample(sample)}
+                        title={`Open ${sample.name} in Sample Editor`}
+                        className={`${labelClass} h-full cursor-pointer rounded-sm px-0.5 text-zinc-300 transition-colors hover:bg-zinc-800/80 hover:text-zinc-50`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: lane.color }}
+                        />
+                        <span className="truncate">{lane.name}</span>
+                      </button>
+                    ) : (
+                      <div
+                        title={lane.name}
+                        className={`${labelClass} cursor-default px-0.5 text-zinc-400`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: lane.color }}
+                        />
+                        <span className="truncate">{lane.name}</span>
+                      </div>
+                    )}
+
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        aria-pressed={isMuted}
+                        aria-label={`Mute ${lane.name}`}
+                        title={
+                          isMuted ? `Unmute ${lane.name}` : `Mute ${lane.name}`
+                        }
+                        onClick={() => toggleLaneMute(lane.name)}
+                        className={`inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded transition-colors ${
+                          isMuted
+                            ? 'bg-rose-500/25 text-rose-300 ring-1 ring-rose-500/50'
+                            : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'
+                        }`}
+                      >
+                        {isMuted ? (
+                          <VolumeX className="h-3 w-3" />
+                        ) : (
+                          <Volume2 className="h-3 w-3" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={isSoloed}
+                        aria-label={`Solo ${lane.name}`}
+                        title={
+                          isSoloed ? `Unsolo ${lane.name}` : `Solo ${lane.name}`
+                        }
+                        onClick={() => toggleLaneSolo(lane.name)}
+                        className={`inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded transition-colors ${
+                          isSoloed
+                            ? 'bg-amber-400/25 text-amber-300 ring-1 ring-amber-400/60'
+                            : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'
+                        }`}
+                      >
+                        <Headphones className="h-3 w-3" />
+                      </button>
+                    </div>
                   </div>
                 );
               })}

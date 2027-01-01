@@ -38,7 +38,8 @@ const LANE_PALETTE = [
   '#facc15', // yellow-400
 ];
 
-function laneNameForValue(value: Record<string, unknown>): string {
+/** Computes the canonical timeline lane name for a Strudel hap's value object. */
+export function laneNameForValue(value: Record<string, unknown>): string {
   const s =
     typeof value.s === 'string' && value.s.trim() ? value.s.trim() : null;
   const bank =
