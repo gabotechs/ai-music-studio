@@ -24,44 +24,40 @@ description: Rich analog Moog synth bass rooted at C2. Can be pitched across mel
 
 Include root pitch (for melodic/bass one-shots) or BPM (for loops) in `description` so agents can discover and calibrate samples without re-probing the audio.
 
-## 1. Acquire & Extract One Silence-Bounded Note
+## 1. Acquire & Inspect One Silence-Bounded Note
 
-If you don't have reference audio to sample from, you can generate a clean single monophonic note directly with the **`musicgpt`** skill (prompt for `"one single monophonic <instrument> note C3, pure fundamental pitch, short decay into silence, no chords"`). Otherwise, inspect the source RMS envelope (e.g., 10 ms windows) or `ffmpeg -af silencedetect` to find a single note with a clean attack and full decay into silence, then extract it with click-free fades and loudness normalization:
+If you don't have reference audio to sample from, you can generate a clean single monophonic note directly with the **`musicgpt`** skill (prompt for `"one single monophonic <instrument> note C3, pure fundamental pitch, short decay into silence, no chords"`).
 
-```sh
-ffmpeg -y -ss <start_sec> -t <dur_sec> -i projects/<song-slug>/reference/<source>.wav \
-  -af "afade=t=in:st=0:d=0.002,afade=t=out:st=<dur_minus_0.01>:d=0.010,loudnorm=I=-14:TP=-1.5:LRA=11" \
-  -ar 44100 projects/<song-slug>/samples/<name>.wav
-```
-
-## 2. Measure Fundamental Pitch (`f0`) via Zero-Padded FFT
-
-Short one-shots need zero-padding (`nfft = 1 << 18`) for accurate frequency resolution. Inspect the top harmonic peaks to identify the true fundamental (and avoid locking onto the 2nd harmonic):
+Inspect any raw `.wav` with `ai-music-studio wav inspect` first — it reports onset/active bounds, true harmonic fundamental `f0` (without getting fooled by louder 2nd/3rd harmonics on brass or missing-fundamental cellos), and automatically warns on **dyads/non-harmonic bleed** or **multiple attacks/bow strokes**:
 
 ```sh
-python3 .agents/skills/sample-instrument/measure_pitch.py projects/<song-slug>/samples/<name>.wav
+ai-music-studio wav inspect /tmp/raw_hit.wav
 ```
 
-## 3. Pitch-Calibrate the WAV Itself to Strudel's `C2` (MIDI 36) Root
+## 2. Trim, Pitch-Calibrate to `C2` (`65.41 Hz`), Normalize & Verify in One Command
 
 - `superdough` computes `transpose = midi - 36` (`note("c2")` = MIDI 36 = `65.41 Hz` plays at `1.0x` speed).
 - **Never compensate for an off-pitch sample using `.transpose(...)` in `.strudel`.** Doing so breaks restoring older sample commits from Git history — if a user restores an earlier commit with a different root pitch, it will play out of tune.
-- Instead, **always pitch-shift the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) at `44100 Hz` before saving** via `ai-music-studio sample save` and committing with `git`:
+- Instead, **always pitch-shift the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) at `44100 Hz` before saving** via `ai-music-studio sample save` and committing with `git`.
+- Use `ai-music-studio wav prep` to auto-trim, pitch-calibrate, apply fades/EQ, peak-normalize, and verify the output in one step:
 
 ```sh
-# Ratio = 65.40639 / detected_f0_hz  (e.g. for E4 = 329.63 Hz -> ratio = 0.19842)
-ffmpeg -y -i raw_hit.wav \
-  -af "asetrate=44100*<ratio>,aresample=44100,loudnorm=I=-14:TP=-1.5:LRA=11" \
-  -ar 44100 -ac 1 tuned_c2.wav
+# Auto-trim silence, tune true f0 -> C2 (65.41 Hz), peak-normalize to -1.5 dBFS, and verify
+ai-music-studio wav prep /tmp/raw_hit.wav \
+  --trim --tune C2 --peak -1.5 -o /tmp/tuned_c2.wav
+
+# Or slice an explicit single hit from a longer file, add gentle presence EQ, and tune to C2 (or D2 for key-tuned percussion)
+ai-music-studio wav prep /tmp/raw_hit.wav \
+  --start 0.02 --dur 0.93 --treble +2@1200 --tune C2 --peak -2.0 -o /tmp/tuned_c2.wav
 ```
 
-- Re-verify with `python3 .agents/skills/verify-sample/verify.py tuned_c2.wav` and confirm `Strudel .transpose(+0)` (`C2`, MIDI 36) before committing.
+- Confirm `Pitch: ~65.4 Hz | C2 (MIDI 36)` (`C2 offset: +0st`) and `Status: PASS` in the output.
 - In `.strudel`, play the sample directly with `note(...)` and `.cut(1)` (no `.transpose(...)`):
 
 ```js
 const instrument = note('<b3 e4 d4 a3>').s('<name>').cut(1).gain(0.6);
 ```
 
-## 4. Sample Cache Gotcha
+## 3. Sample Cache Gotcha
 
 Strudel caches loaded sample banks in memory by name. If you overwrite an existing `.wav` in `projects/<song-slug>/samples/`, use a new filename or reload the browser monitor so the updated audio is fetched.

@@ -12,18 +12,18 @@ description: Verify edited or recorded audio samples for adequate volume, audibi
 
 ---
 
-## Verify a Sample (`verify.py`)
+## Verify a Sample (`ai-music-studio wav inspect`)
 
-Run the skill-scoped inspection script on one or more `.wav` files (typically your temporary processed `.wav` before saving/committing, or existing `.wav` files in a project):
+Run the built-in CLI WAV inspector on one or more `.wav` files (typically your temporary processed `.wav` before saving/committing, or existing `.wav` files in a project):
 
 ```sh
-python3 .agents/skills/verify-sample/verify.py /path/to/processed.wav
+ai-music-studio wav inspect /path/to/processed.wav
 ```
 
 Or inspect all `.wav` files in a project's samples directory at once:
 
 ```sh
-python3 .agents/skills/verify-sample/verify.py ~/.ai-music-studio/projects/<project>/samples/*.wav
+ai-music-studio wav inspect ~/.ai-music-studio/projects/<project>/samples/*.wav
 ```
 
 ### What to Check in the Output
@@ -39,7 +39,7 @@ python3 .agents/skills/verify-sample/verify.py ~/.ai-music-studio/projects/<proj
    - **Hi-hat / Shaker**: Energy concentrated in `High` + `Air` (`> 2 kHz`), high ZCR and centroid.
    - **Clap / Snare**: Balanced `Mid` + `High` with a sharp transient (high crest factor).
    - If the spectrum doesn't match the intended sound, you may have cropped the wrong segment or over-filtered it.
-4. **Pitch (`Pitch` line)**:
-   - For tonal/melodic samples (`Confidence: HIGH (tonal)`), check the detected **MIDI note** and **`Strudel .transpose(...)`** value.
-   - **Always pitch-tune the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) so `Strudel .transpose(+0)` before committing** — never rely on `.transpose(...)` in `.strudel`, because switching between sample versions in the UI will break tuning if versions don't share the same root pitch.
+4. **Pitch (`Pitch` & `Peaks` lines)**:
+   - For tonal/melodic samples (`Confidence: HIGH (tonal)`), check the detected **MIDI note**, **`C2 offset`**, and any **non-harmonic dyad** or **multiple-attack** warnings. Use `ai-music-studio wav prep` to trim, pitch-calibrate to `C2`, normalize, and verify in one command.
+   - **Always pitch-tune the `.wav` file itself to `C2` (MIDI 36, `65.41 Hz`) so `C2 offset: +0st` before committing** — never rely on `.transpose(...)` in `.strudel`, because switching between sample versions in the UI will break tuning if versions don't share the same root pitch.
    - Include the verified root pitch (`C2`) in the sample description (`-d`) and Git commit message when committing.

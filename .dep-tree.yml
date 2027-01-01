@@ -87,6 +87,7 @@ check:
         - cmd-sample
         - cmd-status
         - cmd-stop
+        - cmd-wav
       components:
         cmd-midi:
           description: MIDI file inspection and Strudel mini-notation dump command
@@ -122,6 +123,10 @@ check:
           in: src/cli/commands/stop.ts
           mayDependOn:
             - backend
+        cmd-wav:
+          description: General-purpose WAV inspection and preparation commands
+          in: src/cli/commands/wav.ts
+          mayDependOn: []
         common:
           common: true
           description: Shared CLI configuration, track path resolution, and --bars parsing
