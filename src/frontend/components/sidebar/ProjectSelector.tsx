@@ -131,8 +131,22 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const createInputRef = useRef<HTMLInputElement | null>(null);
-  const renameInputRef = useRef<HTMLInputElement | null>(null);
+
+  const attachSearchInput = useCallback((el: HTMLInputElement | null) => {
+    searchInputRef.current = el;
+    el?.focus();
+  }, []);
+
+  const attachCreateInput = useCallback((el: HTMLInputElement | null) => {
+    el?.focus();
+  }, []);
+
+  const attachRenameInput = useCallback((el: HTMLInputElement | null) => {
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  }, []);
 
   const filteredProjects = useMemo(() => {
     const tokens = searchQuery
@@ -166,25 +180,6 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    void loadProjects();
-    searchInputRef.current?.focus();
-  }, [open, loadProjects]);
-
-  useEffect(() => {
-    if (creating) {
-      createInputRef.current?.focus();
-    }
-  }, [creating]);
-
-  useEffect(() => {
-    if (renamingProject) {
-      renameInputRef.current?.focus();
-      renameInputRef.current?.select();
-    }
-  }, [renamingProject]);
 
   useEffect(() => {
     if (!projectToDelete) return;
@@ -355,6 +350,7 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
           } else {
             setOpen(true);
             setError(null);
+            void loadProjects();
           }
         }}
         aria-haspopup="listbox"
@@ -378,7 +374,7 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
             <div className="relative flex items-center">
               <Search className="pointer-events-none absolute left-2 h-3 w-3 text-zinc-500" />
               <input
-                ref={searchInputRef}
+                ref={attachSearchInput}
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -445,7 +441,7 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
                     >
                       <div className="flex items-center gap-1">
                         <input
-                          ref={renameInputRef}
+                          ref={attachRenameInput}
                           type="text"
                           value={renameValue}
                           onChange={(e) => {
@@ -548,7 +544,7 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
                 className="flex flex-col gap-1.5"
               >
                 <input
-                  ref={createInputRef}
+                  ref={attachCreateInput}
                   type="text"
                   value={newName}
                   onChange={(e) => {

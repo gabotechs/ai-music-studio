@@ -76,7 +76,9 @@ describe('ProjectSelector (real server integration)', () => {
     expect(await screen.findByText(/no projects yet/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /new project/i }));
-    await user.type(screen.getByRole('textbox'), 'sunset-groove');
+    const createInput = screen.getByRole('textbox');
+    expect(createInput).toHaveFocus();
+    await user.type(createInput, 'sunset-groove');
     await user.click(screen.getByRole('button', { name: /^create$/i }));
 
     await waitFor(() => {
@@ -135,6 +137,7 @@ describe('ProjectSelector (real server integration)', () => {
     const searchInput = screen.getByRole('searchbox', {
       name: /search projects/i,
     });
+    expect(searchInput).toHaveFocus();
     await user.type(searchInput, 'mid synth');
 
     expect(
@@ -186,6 +189,7 @@ describe('ProjectSelector (real server integration)', () => {
     const renameInput = screen.getByRole('textbox', {
       name: /new name for old-groove/i,
     });
+    expect(renameInput).toHaveFocus();
     await user.clear(renameInput);
     await user.type(renameInput, 'taken-name{Enter}');
 

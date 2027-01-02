@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 import { describe, expect, it, vi } from 'vitest';
+import type { ProjectGitStatus } from '../../../@common/protocol';
 import { createStudioQueryClient, queryKeys } from '../../@common/queries';
 import {
   StudioContext,
@@ -19,6 +20,8 @@ interface RenderHeaderOptions {
   serverConnection?: ServerConnectionState;
   audioState?: string;
   dirty?: boolean;
+  gitStatus?: ProjectGitStatus | null;
+  onCommitClick?: () => void;
   evaluateCurrent?: () => Promise<void>;
   handleStop?: () => Promise<void>;
   handleUnlock?: () => Promise<void>;
@@ -52,13 +55,13 @@ function renderHeader(options: RenderHeaderOptions = {}) {
   const queryClient = createStudioQueryClient();
   queryClient.setQueryData(
     queryKeys.gitStatus('/projects/demo/track.strudel'),
-    null,
+    options.gitStatus ?? null,
   );
   const utils = render(
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
         <StudioContext value={ctx}>
-          <StudioHeader />
+          <StudioHeader onCommitClick={options.onCommitClick} />
         </StudioContext>
       </Provider>
     </QueryClientProvider>,
@@ -180,5 +183,26 @@ describe('StudioHeader', () => {
 
     renderHeader({ serverConnection: 'replaced' });
     expect(screen.getByText(/inactive tab/i)).toBeInTheDocument();
+  });
+
+  it('invokes onCommitClick when clicking Commit with uncommitted changes', async () => {
+    const user = userEvent.setup();
+    const onCommitClick = vi.fn();
+
+    renderHeader({
+      onCommitClick,
+      gitStatus: {
+        initialized: true,
+        branch: 'main',
+        detached: false,
+        head: 'abc1234',
+        headShort: 'abc1234',
+        hasChanges: true,
+        changes: [{ path: 'track.strudel', status: 'modified', kind: 'track' }],
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: /^commit$/i }));
+    expect(onCommitClick).toHaveBeenCalledTimes(1);
   });
 });

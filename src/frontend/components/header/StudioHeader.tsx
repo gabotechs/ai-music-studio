@@ -3,7 +3,7 @@
  * one-click microphone sample recording, and a unified transport button.
  */
 
-import { useAtom, useSetAtom } from 'jotai';
+import { useAtom } from 'jotai';
 import {
   AlertCircle,
   AppWindow,
@@ -27,7 +27,6 @@ import type {
 import { gitPanelOpenAtom, vimModeAtom } from '../../@common/atoms';
 import { useProjectGitStatusQuery } from '../../@common/queries';
 import { useStudio } from '../../studio-engine/StudioContext';
-import { commitPromptRequestAtom } from '../@common/atoms';
 import { useAudioRecorder } from './useAudioRecorder';
 
 /** Uploads a recorded `.wav` sample and its metadata to `POST /samples/record`. */
@@ -72,8 +71,12 @@ function nextRecordingName(existingSamples: string[]): string {
   return `rec-${idx}`;
 }
 
+export interface StudioHeaderProps {
+  onCommitClick?: () => void;
+}
+
 /** Renders the studio header with brand mark, editor/Git controls, recorder, and unified transport button. */
-export function StudioHeader() {
+export function StudioHeader({ onCommitClick }: StudioHeaderProps = {}) {
   const {
     status,
     serverConnection,
@@ -93,7 +96,6 @@ export function StudioHeader() {
   const [vimMode, setVimMode] = useAtom(vimModeAtom);
   const [gitPanelOpen, setGitPanelOpen] = useAtom(gitPanelOpenAtom);
   const { data: gitStatus = null } = useProjectGitStatusQuery(activeFile);
-  const setCommitPromptRequest = useSetAtom(commitPromptRequestAtom);
 
   const isPlaying = status === 'playing';
   const isInitializing = status === 'initializing';
@@ -234,8 +236,11 @@ export function StudioHeader() {
           <button
             type="button"
             onClick={() => {
-              setGitPanelOpen(true);
-              setCommitPromptRequest((n) => n + 1);
+              if (onCommitClick) {
+                onCommitClick();
+              } else {
+                setGitPanelOpen(true);
+              }
             }}
             title="Commit project changes with Git"
             className="inline-flex h-6 items-center gap-1.5 rounded-md bg-sky-500/20 px-2 text-xs font-medium text-sky-200 ring-1 ring-sky-500/30 transition-colors hover:bg-sky-500/30"
