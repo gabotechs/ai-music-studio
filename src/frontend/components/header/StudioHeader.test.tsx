@@ -1,7 +1,9 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 import { describe, expect, it, vi } from 'vitest';
+import { createStudioQueryClient, queryKeys } from '../../@common/queries';
 import {
   StudioContext,
   type StudioContextValue,
@@ -47,12 +49,19 @@ function renderHeader(options: RenderHeaderOptions = {}) {
   } as unknown as StudioContextValue;
 
   const store = createStore();
+  const queryClient = createStudioQueryClient();
+  queryClient.setQueryData(
+    queryKeys.gitStatus('/projects/demo/track.strudel'),
+    null,
+  );
   const utils = render(
-    <Provider store={store}>
-      <StudioContext value={ctx}>
-        <StudioHeader />
-      </StudioContext>
-    </Provider>,
+    <QueryClientProvider client={queryClient}>
+      <Provider store={store}>
+        <StudioContext value={ctx}>
+          <StudioHeader />
+        </StudioContext>
+      </Provider>
+    </QueryClientProvider>,
   );
 
   return {

@@ -3,6 +3,7 @@
  * Boots `@strudel/web`, loads any initial `?file=` query parameter, subscribes
  * to server-sent events (`/events`), and exposes transport & evaluation actions.
  */
+import { useQueryClient } from '@tanstack/react-query';
 import { useSetAtom } from 'jotai';
 import {
   type RefObject,
@@ -18,7 +19,11 @@ import type {
   SaveRequest,
   StopCommand,
 } from '../../@common/protocol';
-import { gitRevisionAtom, samplesRevisionAtom } from '../@common/atoms';
+import { samplesRevisionAtom } from '../@common/atoms';
+import {
+  invalidateGitQueries,
+  invalidateSampleQueries,
+} from '../@common/queries';
 import type { TrackEditorHandle } from '../@common/types';
 import {
   bootStrudel,
@@ -109,8 +114,8 @@ export function useStudioEngine(
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [localSamples, setLocalSamples] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
+  const queryClient = useQueryClient();
   const setSamplesRevision = useSetAtom(samplesRevisionAtom);
-  const setGitRevision = useSetAtom(gitRevisionAtom);
 
   const savedCodeRef = useRef('');
   const activeFileRef = useRef<string | null>(null);
@@ -193,7 +198,7 @@ export function useStudioEngine(
             if (!cancelled) {
               setLocalSamples(samples);
               setSamplesRevision((n) => n + 1);
-              setGitRevision((n) => n + 1);
+              void invalidateSampleQueries(queryClient);
             }
           }
           if (cancelled) return;
@@ -324,13 +329,14 @@ export function useStudioEngine(
           const samples = await refreshLocalSamples();
           setLocalSamples(samples);
           setSamplesRevision((n) => n + 1);
+          void invalidateSampleQueries(queryClient);
         } catch {
           // Ignore transient refresh errors
         }
       });
 
       source.addEventListener('git-changed', () => {
-        setGitRevision((n) => n + 1);
+        void invalidateGitQueries(queryClient);
       });
     }
 
@@ -360,7 +366,7 @@ export function useStudioEngine(
       clearReconnectTimer();
       events?.close();
     };
-  }, [editorRef, setGitRevision, setSamplesRevision]);
+  }, [editorRef, queryClient, setSamplesRevision]);
 
   const handleReconnectServer = useCallback(() => {
     connectEventsRef.current?.(true);
@@ -385,7 +391,7 @@ export function useStudioEngine(
 
     if (activeFile && activeFile !== '(inline)') {
       await saveTrackFile({ file: activeFile, code });
-      setGitRevision((n) => n + 1);
+      void invalidateGitQueries(queryClient);
     }
     savedCodeRef.current = code;
     setDirty(false);
@@ -413,7 +419,7 @@ export function useStudioEngine(
 
       if (activeFile && activeFile !== '(inline)') {
         await saveTrackFile({ file: activeFile, code });
-        setGitRevision((n) => n + 1);
+        void invalidateGitQueries(queryClient);
       }
 
       await sendAck({
@@ -557,6 +563,7 @@ export function useStudioEngine(
   async function handleRefreshSamples() {
     const samples = await refreshLocalSamples();
     setLocalSamples(samples);
+    void invalidateSampleQueries(queryClient);
     await sendAck({
       id: 'ui-samples',
       ok: true,

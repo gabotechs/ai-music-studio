@@ -3,14 +3,9 @@
  */
 import { atom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
-import type {
-  ProjectGitStatus,
-  ProjectTreeResponse,
-  SampleInfo,
-  SampleScope,
-} from '../../@common/protocol';
+import type { SampleScope } from '../../@common/protocol';
 
-/** Minimal identity pointing to a selected sample inside `projectTreeAtom`. */
+/** Minimal identity pointing to a selected sample inside the cached project tree. */
 export interface SampleSelection {
   scope: SampleScope;
   id: string;
@@ -19,35 +14,8 @@ export interface SampleSelection {
 /** Whether Vim keybindings and motions are enabled in the code editor. */
 export const vimModeAtom = atomWithStorage('ai-music-studio:vim-mode', false);
 
-/** Active project tracks and samples fetched from `GET /project`. */
-export const projectTreeAtom = atom<ProjectTreeResponse | null>(null);
-
 /** Identity of the currently selected sample, or `null` for the Track Editor. */
-const selectedSampleKeyAtom = atom<SampleSelection | null>(null);
-
-/**
- * Currently selected sample derived live from `projectTreeAtom`, or `null` for
- * the Track Editor. Writing a sample stores only its `{ scope, id }` identity
- * so refreshing `projectTreeAtom` updates sample metadata without ever
- * clobbering the user's selection.
- */
-export const selectedSampleAtom = atom(
-  (get): SampleInfo | null => {
-    const key = get(selectedSampleKeyAtom);
-    if (!key) return null;
-    const tree = get(projectTreeAtom);
-    if (!tree) return null;
-    const list =
-      key.scope === 'project' ? tree.projectSamples : tree.sharedSamples;
-    return list.find((s) => s.id === key.id) ?? null;
-  },
-  (_get, set, next: SampleSelection | null) => {
-    set(
-      selectedSampleKeyAtom,
-      next ? { scope: next.scope, id: next.id } : null,
-    );
-  },
-);
+export const selectedSampleKeyAtom = atom<SampleSelection | null>(null);
 
 /** Whether the right-hand Git History panel is open. */
 export const gitPanelOpenAtom = atomWithStorage(
@@ -55,11 +23,8 @@ export const gitPanelOpenAtom = atomWithStorage(
   false,
 );
 
-/** Current Git status for the active project (`null` when no project is open). */
-export const projectGitStatusAtom = atom<ProjectGitStatus | null>(null);
-
-/** Monotonic revision counter bumped whenever project Git state changes (SSE or UI actions). */
-export const gitRevisionAtom = atom(0);
-
-/** Monotonic revision counter bumped whenever local samples change on disk. */
+/**
+ * Monotonic cache-busting counter for sample audio URLs (e.g. `WaveformViewer`)
+ * bumped only when sample audio files change on disk.
+ */
 export const samplesRevisionAtom = atom(0);

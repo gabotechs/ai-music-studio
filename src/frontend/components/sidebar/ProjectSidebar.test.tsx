@@ -1,10 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSample } from '../../../backend/routes/samples';
+import { createStudioQueryClient } from '../../@common/queries';
 import {
   StudioContext,
   type StudioContextValue,
@@ -47,6 +49,7 @@ function makeFakePattern(
 
 function renderSidebar(activeFile: string | null) {
   const store = createStore();
+  const queryClient = createStudioQueryClient();
   const ctx = {
     activeFile,
     dirty: false,
@@ -55,11 +58,13 @@ function renderSidebar(activeFile: string | null) {
   } as unknown as StudioContextValue;
 
   return render(
-    <Provider store={store}>
-      <StudioContext value={ctx}>
-        <ProjectSidebar />
-      </StudioContext>
-    </Provider>,
+    <QueryClientProvider client={queryClient}>
+      <Provider store={store}>
+        <StudioContext value={ctx}>
+          <ProjectSidebar />
+        </StudioContext>
+      </Provider>
+    </QueryClientProvider>,
   );
 }
 

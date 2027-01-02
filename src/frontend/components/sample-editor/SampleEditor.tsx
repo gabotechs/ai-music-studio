@@ -3,30 +3,28 @@
  * strip, metadata editor, and Git history timeline for a selected sample.
  */
 
-import { useAtom, useSetAtom, useStore } from 'jotai';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAtom, useSetAtom } from 'jotai';
 import { ArrowLeft, AudioWaveform, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type {
   DeleteSampleRequest,
   ErrorResponse,
-  GitCommitEntry,
   GitFileChangeStatus,
   ProjectGitStatus,
   SampleInfo,
 } from '../../../@common/protocol';
 import {
-  gitRevisionAtom,
-  projectTreeAtom,
   samplesRevisionAtom,
-  selectedSampleAtom,
+  selectedSampleKeyAtom,
 } from '../../@common/atoms';
-import { useStudio } from '../../studio-engine/StudioContext';
 import {
-  commitProjectChanges,
-  fetchProjectGitHistory,
-  fetchProjectTree,
-  restoreProjectFiles,
-} from '../@common/api';
+  invalidateGitQueries,
+  invalidateSampleQueries,
+  useProjectGitHistoryQuery,
+} from '../../@common/queries';
+import { useStudio } from '../../studio-engine/StudioContext';
+import { commitProjectChanges, restoreProjectFiles } from '../@common/api';
 import { SampleMetadataForm } from './SampleMetadataForm';
 import { SampleVersionTimeline } from './SampleVersionTimeline';
 import { StrudelAuditionStrip } from './StrudelAuditionStrip';
@@ -72,20 +70,14 @@ interface SampleEditorProps {
 }
 
 export function SampleEditor({ sample, onClose }: SampleEditorProps) {
-  const { handleRefreshSamples } = useStudio();
-  const store = useStore();
-  const setProjectTree = useSetAtom(projectTreeAtom);
-  const setSelectedSample = useSetAtom(selectedSampleAtom);
-  const setGitRevision = useSetAtom(gitRevisionAtom);
+  const { activeFile = null, handleRefreshSamples } = useStudio();
+  const queryClient = useQueryClient();
+  const setSelectedSample = useSetAtom(selectedSampleKeyAtom);
   const [samplesRevision, setSamplesRevision] = useAtom(samplesRevisionAtom);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletingSample, setDeletingSample] = useState(false);
   const [gitBusy, setGitBusy] = useState(false);
   const [restoringHash, setRestoringHash] = useState<string | null>(null);
-  const [commits, setCommits] = useState<GitCommitEntry[]>([]);
-  const [historyGitState, setHistoryGitState] = useState<SampleGitState | null>(
-    null,
-  );
   const [error, setError] = useState<string | null>(null);
 
   const audioFileName = decodeURIComponent(
@@ -95,35 +87,16 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
   const yamlRelPath = `samples/${sample.id}.yaml`;
   const sampleRelPaths = [audioRelPath, yamlRelPath];
 
-  useEffect(() => {
-    if (sample.scope !== 'project') return;
-    let cancelled = false;
-    let requestId = 0;
+  const { data: historyData } = useProjectGitHistoryQuery(activeFile, {
+    paths: sampleRelPaths,
+    limit: 30,
+    enabled: sample.scope === 'project',
+  });
 
-    const loadHistory = () => {
-      const id = ++requestId;
-      void fetchProjectGitHistory({
-        paths: [audioRelPath, yamlRelPath],
-        limit: 30,
-      }).then((res) => {
-        if (!cancelled && requestId === id && res) {
-          setCommits(res.commits);
-          setHistoryGitState(
-            inspectSampleGitState(res.status, audioRelPath, yamlRelPath),
-          );
-        }
-      });
-    };
-
-    loadHistory();
-    const unsubscribeGit = store.sub(gitRevisionAtom, loadHistory);
-    const unsubscribeSamples = store.sub(samplesRevisionAtom, loadHistory);
-    return () => {
-      cancelled = true;
-      unsubscribeGit();
-      unsubscribeSamples();
-    };
-  }, [store, sample.scope, audioRelPath, yamlRelPath]);
+  const commits = historyData?.commits ?? [];
+  const historyGitState = historyData
+    ? inspectSampleGitState(historyData.status, audioRelPath, yamlRelPath)
+    : null;
 
   const effectiveGitStatus = historyGitState
     ? historyGitState.gitStatus
@@ -140,11 +113,6 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
             ? 'Metadata updated — not yet committed'
             : 'Working copy differs from last commit';
 
-  async function syncProjectTree() {
-    const tree = await fetchProjectTree();
-    if (tree) setProjectTree(tree);
-  }
-
   async function handleCommitSample(commitMessage: string) {
     setGitBusy(true);
     setError(null);
@@ -153,8 +121,7 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
         message: commitMessage,
         paths: sampleRelPaths,
       });
-      setGitRevision((n) => n + 1);
-      await syncProjectTree();
+      await invalidateGitQueries(queryClient);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to commit sample');
     } finally {
@@ -169,8 +136,7 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
       await restoreProjectFiles({ paths: sampleRelPaths, ref: hash });
       await handleRefreshSamples();
       setSamplesRevision((n) => n + 1);
-      setGitRevision((n) => n + 1);
-      await syncProjectTree();
+      await invalidateSampleQueries(queryClient);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to restore sample');
     } finally {
@@ -185,8 +151,7 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
       await restoreProjectFiles({ paths: sampleRelPaths });
       await handleRefreshSamples();
       setSamplesRevision((n) => n + 1);
-      setGitRevision((n) => n + 1);
-      await syncProjectTree();
+      await invalidateSampleQueries(queryClient);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to discard sample changes',
@@ -203,9 +168,8 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
       await deleteSample({ scope: sample.scope, id: sample.id });
       await handleRefreshSamples();
       setSamplesRevision((n) => n + 1);
-      setGitRevision((n) => n + 1);
       setSelectedSample(null);
-      await syncProjectTree();
+      await invalidateSampleQueries(queryClient);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete sample');
@@ -268,8 +232,7 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
         <SampleMetadataForm
           sample={sample}
           onSaved={async () => {
-            setGitRevision((n) => n + 1);
-            await syncProjectTree();
+            await invalidateGitQueries(queryClient);
           }}
           onError={setError}
         />

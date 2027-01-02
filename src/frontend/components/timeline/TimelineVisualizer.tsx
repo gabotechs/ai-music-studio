@@ -3,7 +3,7 @@
  * column (sample navigation + per-lane Mute/Solo), 60fps plot canvas, and
  * full-song overview navigator bar.
  */
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useSetAtom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 import {
   useCallback,
@@ -14,7 +14,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { SampleInfo } from '../../../@common/protocol';
-import { projectTreeAtom, selectedSampleAtom } from '../../@common/atoms';
+import { selectedSampleKeyAtom } from '../../@common/atoms';
+import { useProjectTreeQuery } from '../../@common/queries';
 import { useStudio } from '../../studio-engine/StudioContext';
 import { getPlaybackSnapshot, seekPlayback } from '../../studio-engine/strudel';
 import {
@@ -80,8 +81,8 @@ export function TimelineVisualizer() {
       setActiveMixerFile(activeFile);
     }
   }, [activeFile]);
-  const projectTree = useAtomValue(projectTreeAtom);
-  const setSelectedSample = useSetAtom(selectedSampleAtom);
+  const { data: projectTree = null } = useProjectTreeQuery(activeFile ?? null);
+  const setSelectedSample = useSetAtom(selectedSampleKeyAtom);
   const [visible, setVisible] = useAtom(timelineVisibleAtom);
   const [height, setHeight] = useAtom(timelineHeightAtom);
   const [isResizing, setIsResizing] = useState(false);
@@ -323,7 +324,9 @@ export function TimelineVisualizer() {
               sampleById={sampleById}
               mixer={mixer}
               contentHeight={contentHeight}
-              onSelectSample={setSelectedSample}
+              onSelectSample={(sample) =>
+                setSelectedSample({ scope: sample.scope, id: sample.id })
+              }
               onToggleMute={toggleLaneMute}
               onToggleSolo={toggleLaneSolo}
               onResetMixer={resetActiveMixer}

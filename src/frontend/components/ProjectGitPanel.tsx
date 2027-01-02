@@ -4,7 +4,8 @@
  * Git repository, keeping Save (working tree) separate from Commit.
  */
 
-import { useAtom, useAtomValue } from 'jotai';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAtomValue } from 'jotai';
 import {
   Clock,
   Eye,
@@ -16,13 +17,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import {
-  type FormEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type {
   ErrorResponse,
   GitCheckoutRequest,
@@ -33,22 +28,20 @@ import type {
 } from '../../@common/protocol';
 import { fetchGitFileContent } from '../@common/api';
 import {
-  gitRevisionAtom,
-  projectGitStatusAtom,
-  samplesRevisionAtom,
-} from '../@common/atoms';
+  invalidateGitQueries,
+  queryKeys,
+  useProjectGitHistoryQuery,
+  useProjectGitStatusQuery,
+} from '../@common/queries';
 import { useStudio } from '../studio-engine/StudioContext';
-import {
-  commitProjectChanges,
-  fetchProjectGitHistory,
-  restoreProjectFiles,
-} from './@common/api';
+import { commitProjectChanges, restoreProjectFiles } from './@common/api';
 import { commitPromptRequestAtom } from './@common/atoms';
 
 /** Fetches a unified Git diff for working-tree changes or a specific commit via `GET /git/diff`. */
 async function fetchProjectGitDiff(opts?: {
   paths?: string[];
   ref?: string;
+  signal?: AbortSignal;
 }): Promise<GitDiffResponse> {
   const params = new URLSearchParams();
   for (const p of opts?.paths ?? []) {
@@ -60,6 +53,7 @@ async function fetchProjectGitDiff(opts?: {
   const qs = params.toString();
   const res = await fetch(`/git/diff${qs ? `?${qs}` : ''}`, {
     cache: 'no-store',
+    signal: opts?.signal,
   });
   const data = (await res.json().catch(() => null)) as
     | GitDiffResponse
@@ -144,21 +138,15 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
     handleRefreshSamples,
     markTrackSaved,
   } = useStudio();
-  const [gitRevision, setGitRevision] = useAtom(gitRevisionAtom);
-  const samplesRevision = useAtomValue(samplesRevisionAtom);
-  const notifyGitChanged = () => setGitRevision((n) => n + 1);
-  const [gitStatus, setGitStatus] = useAtom(projectGitStatusAtom);
+  const queryClient = useQueryClient();
   const commitPromptRequest = useAtomValue(commitPromptRequestAtom);
 
-  const [projectName, setProjectName] = useState<string | null>(null);
-  const [commits, setCommits] = useState<GitCommitEntry[]>([]);
   const [scope, setScope] = useState<'all' | 'track'>('all');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [switchingRef, setSwitchingRef] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showWorkingDiff, setShowWorkingDiff] = useState(false);
-  const [workingDiff, setWorkingDiff] = useState<string>('');
   const [previewCommitHash, setPreviewCommitHash] = useState<string | null>(
     null,
   );
@@ -173,36 +161,37 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const activeTrackName = getBasename(activeFile);
 
-  const reloadHistory = useCallback(async () => {
-    const paths =
-      scope === 'track' && activeTrackName ? [activeTrackName] : undefined;
-    const res = await fetchProjectGitHistory({ paths, limit: 50 });
-    if (!res) return;
-    setProjectName(res.projectName);
-    setGitStatus(res.status);
-    setCommits(res.commits);
-  }, [scope, activeTrackName, setGitStatus]);
+  const historyPaths =
+    scope === 'track' && activeTrackName ? [activeTrackName] : undefined;
+  const { data: historyData } = useProjectGitHistoryQuery(activeFile, {
+    paths: historyPaths,
+    limit: 50,
+  });
+  const { data: cachedGitStatus } = useProjectGitStatusQuery(activeFile);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh git history whenever files, samples, or git revision change
-  useEffect(() => {
-    setError(null);
-    void reloadHistory();
-  }, [activeFile, gitRevision, samplesRevision, scope, reloadHistory]);
+  const projectName = historyData?.projectName ?? null;
+  const gitStatus = historyData?.status ?? cachedGitStatus ?? null;
+  const commits = historyData?.commits ?? [];
+
+  const { data: workingDiff = '' } = useQuery({
+    queryKey: queryKeys.gitWorkingDiff(activeFile),
+    queryFn: async ({ signal }) => {
+      try {
+        const res = await fetchProjectGitDiff({ signal });
+        return res.diff;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') throw err;
+        return '';
+      }
+    },
+    enabled: showWorkingDiff,
+  });
 
   useEffect(() => {
     if (commitPromptRequest > 0) {
       inputRef.current?.focus();
     }
   }, [commitPromptRequest]);
-
-  // Refresh working diff when expanded and gitRevision updates
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reload working diff on gitRevision updates
-  useEffect(() => {
-    if (!showWorkingDiff) return;
-    void fetchProjectGitDiff()
-      .then((res) => setWorkingDiff(res.diff))
-      .catch(() => setWorkingDiff(''));
-  }, [showWorkingDiff, gitRevision]);
 
   const changes = gitStatus?.changes ?? [];
   const hasPendingChanges = dirty || Boolean(gitStatus?.hasChanges);
@@ -231,11 +220,10 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
       if (saveFile) {
         markTrackSaved(saveFile.code);
       }
-      setGitStatus(res.status);
+      queryClient.setQueryData(queryKeys.gitStatus(activeFile), res.status);
       setMessage('');
       setShowWorkingDiff(false);
-      notifyGitChanged();
-      await reloadHistory();
+      await invalidateGitQueries(queryClient);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to commit changes');
     } finally {
@@ -261,11 +249,10 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
       if (saveFile) {
         markTrackSaved(saveFile.code);
       }
-      setGitStatus(res.status);
+      queryClient.setQueryData(queryKeys.gitStatus(activeFile), res.status);
       setMessage('');
       setShowWorkingDiff(false);
-      notifyGitChanged();
-      await reloadHistory();
+      await invalidateGitQueries(queryClient);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to amend commit');
     } finally {
@@ -278,15 +265,14 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
     setError(null);
     try {
       const res = await checkoutProjectRef({ ref, force });
-      setGitStatus(res.status);
+      queryClient.setQueryData(queryKeys.gitStatus(activeFile), res.status);
       if (res.activeFileCode !== null) {
         await handleApplyTrackCode(res.activeFileCode);
       }
       await handleRefreshSamples();
       setConfirmCheckoutRef(null);
       setShowWorkingDiff(false);
-      notifyGitChanged();
-      await reloadHistory();
+      await invalidateGitQueries(queryClient);
     } catch (err) {
       const status = (err as { status?: number })?.status;
       if (status === 409 && !force) {
@@ -317,15 +303,14 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
         ...(paths ? { paths } : {}),
         ...(ref ? { ref } : {}),
       });
-      setGitStatus(res.status);
+      queryClient.setQueryData(queryKeys.gitStatus(activeFile), res.status);
       if (res.activeFileCode !== null) {
         await handleApplyTrackCode(res.activeFileCode);
       }
       await handleRefreshSamples();
       setConfirmDiscardAll(false);
       setShowWorkingDiff(false);
-      notifyGitChanged();
-      await reloadHistory();
+      await invalidateGitQueries(queryClient);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to restore files');
     } finally {

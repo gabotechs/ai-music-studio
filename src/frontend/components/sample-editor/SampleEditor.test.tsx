@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createStore, Provider, useAtom } from 'jotai';
+import { createStore, Provider } from 'jotai';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -13,11 +14,15 @@ import { parseSampleYaml } from '../../../backend/@common/sampleMetadata';
 import { commitProjectChanges } from '../../../backend/routes/git';
 import { saveSample } from '../../../backend/routes/samples';
 import {
-  gitRevisionAtom,
-  projectTreeAtom,
   samplesRevisionAtom,
-  selectedSampleAtom,
+  selectedSampleKeyAtom,
 } from '../../@common/atoms';
+import {
+  createStudioQueryClient,
+  invalidateGitQueries,
+  queryKeys,
+  useSelectedSample,
+} from '../../@common/queries';
 import {
   StudioContext,
   type StudioContextValue,
@@ -45,7 +50,7 @@ function SampleEditorView({
   samples?: SampleInfo[];
   onClose: () => void;
 }) {
-  const [sample, setSelectedSample] = useAtom(selectedSampleAtom);
+  const [sample, setSelectedSample] = useSelectedSample(null);
   if (!sample) return <div>Sample removed</div>;
 
   return (
@@ -77,6 +82,7 @@ function SampleEditorHarness({
   initialSample,
   samples,
   store: externalStore,
+  queryClient: externalQueryClient,
   onClose = vi.fn(),
   handleRefreshSamples = vi.fn().mockResolvedValue(undefined),
 }: {
@@ -84,25 +90,36 @@ function SampleEditorHarness({
   initialSample: SampleInfo;
   samples?: SampleInfo[];
   store?: ReturnType<typeof createStore>;
+  queryClient?: QueryClient;
   onClose?: () => void;
   handleRefreshSamples?: () => Promise<void>;
 }) {
+  const [queryClient] = useState(() => {
+    const client = externalQueryClient ?? createStudioQueryClient();
+    client.setQueryData(queryKeys.projectTree(null), tree);
+    return client;
+  });
   const [store] = useState(() => {
     const target = externalStore ?? createStore();
-    target.set(projectTreeAtom, tree);
-    target.set(selectedSampleAtom, initialSample);
+    target.set(selectedSampleKeyAtom, {
+      scope: initialSample.scope,
+      id: initialSample.id,
+    });
     return target;
   });
   const ctx = {
+    activeFile: null,
     handleRefreshSamples,
   } as unknown as StudioContextValue;
 
   return (
-    <Provider store={store}>
-      <StudioContext value={ctx}>
-        <SampleEditorView samples={samples} onClose={onClose} />
-      </StudioContext>
-    </Provider>
+    <QueryClientProvider client={queryClient}>
+      <Provider store={store}>
+        <StudioContext value={ctx}>
+          <SampleEditorView samples={samples} onClose={onClose} />
+        </StudioContext>
+      </Provider>
+    </QueryClientProvider>
   );
 }
 
@@ -303,7 +320,7 @@ describe('SampleEditor (real server + Git integration)', () => {
     }) as typeof fetch;
 
     const store = createStore();
-    store.set(gitRevisionAtom, 1);
+    const queryClient = createStudioQueryClient();
 
     render(
       <SampleEditorHarness
@@ -311,6 +328,7 @@ describe('SampleEditor (real server + Git integration)', () => {
         initialSample={kick}
         samples={[kick, snare]}
         store={store}
+        queryClient={queryClient}
       />,
     );
 
@@ -335,11 +353,11 @@ describe('SampleEditor (real server + Git integration)', () => {
       ),
     };
     act(() => {
-      store.set(projectTreeAtom, updatedTree);
+      queryClient.setQueryData(queryKeys.projectTree(null), updatedTree);
     });
 
     expect(
-      screen.getByRole('heading', { name: 'Crisp Snare v2' }),
+      await screen.findByRole('heading', { name: 'Crisp Snare v2' }),
     ).toBeInTheDocument();
     expect(projectFetchCount).toBe(0);
   });
@@ -347,18 +365,24 @@ describe('SampleEditor (real server + Git integration)', () => {
   it('keeps the waveform URL stable across git-only revisions and reloads only when samples change', async () => {
     const { tree, sample: kick } = await seedProjectWithGitSample(studio);
     const store = createStore();
+    const queryClient = createStudioQueryClient();
 
     render(
-      <SampleEditorHarness tree={tree} initialSample={kick} store={store} />,
+      <SampleEditorHarness
+        tree={tree}
+        initialSample={kick}
+        store={store}
+        queryClient={queryClient}
+      />,
     );
 
     const viewer = screen.getByTestId('waveform-viewer');
     const initialUrl = viewer.getAttribute('data-url');
     expect(initialUrl).toBe('/samples/__project/test-song/kick_punch.wav?v=0');
 
-    // A git-only revision (e.g. track edit/commit) must not reload or stop the waveform
-    act(() => {
-      store.set(gitRevisionAtom, 1);
+    // A git-only invalidation (e.g. track edit/commit) must not reload or stop the waveform
+    await act(async () => {
+      await invalidateGitQueries(queryClient);
     });
     expect(viewer.getAttribute('data-url')).toBe(initialUrl);
 
