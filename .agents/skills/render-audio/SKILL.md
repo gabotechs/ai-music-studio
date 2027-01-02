@@ -1,18 +1,26 @@
 ---
-
 name: render-audio
 description: Render a Strudel track, a specific bar range, soloed/muted lanes or orbits, or an inline snippet offline to a local .wav file via headless Chrome + OfflineAudioContext to export audio or verify basic level facts (non-silent, non-clipping) without interrupting live playback.
 ---
 
 # Render Audio (Headless Offline Export & Sanity Check)
 
-Render any `.strudel` track, exact bar range, isolated lane/orbit, or inline snippet to `.wav` using Strudel's `OfflineAudioContext` in headless Chrome.
+Render any `.strudel` track, exact bar range, isolated lane/orbit, or inline
+snippet to `.wav` using Strudel's `OfflineAudioContext` in headless Chrome.
 
-- **Faster than real-time** (offline rendering via standalone `/offline-renderer/`)
-- **Bar-accurate** — jump straight to `--bars 9-12` (1-indexed, matching the studio timeline's `Cycle 1.1`) with automatic 1-bar warm-up pre-roll trimmed cleanly so `startBar` begins at `t = 0.000s`
-- **Built-in raw audio metrics** — every render returns deterministic `metrics` (`peakDb`, `rmsDb`, `crestDb`, `clipping`, `silent`, `centroidHz`, and 5-band `bands`) straight in the JSON output so you can immediately catch hard silence or clipping without an extra pass
-- **Lane/orbit isolation** — `--solo` and `--mute` filter individual lanes or `orbit:<n>` groups using the real track arrangement and master chain
-- **Non-disruptive** — never stops or interrupts whatever is playing in the studio UI
+- **Faster than real-time** (offline rendering via standalone
+  `/offline-renderer/`)
+- **Bar-accurate** — jump straight to `--bars 9-12` (1-indexed, matching the
+  studio timeline's `Cycle 1.1`) with automatic 1-bar warm-up pre-roll trimmed
+  cleanly so `startBar` begins at `t = 0.000s`
+- **Built-in raw audio metrics** — every render returns deterministic `metrics`
+  (`peakDb`, `rmsDb`, `crestDb`, `clipping`, `silent`, `centroidHz`, and 5-band
+  `bands`) straight in the JSON output so you can immediately catch hard silence
+  or clipping without an extra pass
+- **Lane/orbit isolation** — `--solo` and `--mute` filter individual lanes or
+  `orbit:<n>` groups using the real track arrangement and master chain
+- **Non-disruptive** — never stops or interrupts whatever is playing in the
+  studio UI
 - **Standalone** — works even if the studio server or browser UI is not running
 
 ---
@@ -94,6 +102,12 @@ Output JSON:
 
 ## Using Renders Properly
 
-- Run `ai-music-studio check <project> --bars 1-72` first for fast (<0.5s) pure-Node syntax, transpiler, sample-ID, and silent-bar verification before booting headless Chrome.
-- Use `metrics.silent` and `metrics.clipping` as quick **technical sanity checks** (e.g., confirm the patch didn't render silence or clip at `0 dBFS`, and `activeLanes` shows the expected instruments fired).
-- **Let the human judge the sound:** do not try to self-grade mix quality or musical feel from numbers. Save your edits, let the human listen in the Studio UI (or play the rendered `.wav`), and iterate quickly based on their feedback.
+- Run `ai-music-studio check <project> --bars 1-72` first for fast (<0.5s)
+  pure-Node syntax, transpiler, sample-ID, and silent-bar verification before
+  booting headless Chrome.
+- Use `metrics.silent` and `metrics.clipping` as quick **technical sanity
+  checks** (e.g., confirm the patch didn't render silence or clip at `0 dBFS`,
+  and `activeLanes` shows the expected instruments fired).
+- **Let the human judge the sound:** do not try to self-grade mix quality or
+  musical feel from numbers. Save your edits, let the human listen in the Studio
+  UI (or play the rendered `.wav`), and iterate quickly based on their feedback.

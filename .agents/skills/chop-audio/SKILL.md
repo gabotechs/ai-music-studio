@@ -1,23 +1,26 @@
 ---
-
 name: chop-audio
 description: Fetch, inspect, isolate, and chop audio files into local Strudel sample banks using yt-dlp, ffprobe, and ffmpeg. Use when sampling a track, slicing loops on a beat grid, or creating one-shots in projects/<name>/samples/.
 ---
 
 # Chop Audio
 
-Turn reference audio or local recordings into clean, click-free Strudel samples and multi-sample banks using standard CLI tools (`yt-dlp`, `ffprobe`, `ffmpeg`).
+Turn reference audio or local recordings into clean, click-free Strudel samples
+and multi-sample banks using standard CLI tools (`yt-dlp`, `ffprobe`, `ffmpeg`).
 
 ## How AI Music Studio Resolves Samples
 
 The studio server scans `projects/<song-slug>/samples/` before every `play`:
 
 - **Single file** (`projects/<song-slug>/samples/hit.wav`) -> `s("hit")`
-- **Folder bank** (`projects/<song-slug>/samples/vocal/00.wav`, `01.wav`, ...) -> `s("vocal:0 vocal:1 ...")`
+- **Folder bank** (`projects/<song-slug>/samples/vocal/00.wav`, `01.wav`, ...) ->
+  `s("vocal:0 vocal:1 ...")`
 
 ## 1. Acquire Source Audio (Optional)
 
-Download a reference track (URL or YouTube search query) as WAV into `projects/<song-slug>/reference/` — or generate a custom loop, breakbeat, pad, or vocal phrase locally with the **`musicgpt`** skill:
+Download a reference track (URL or YouTube search query) as WAV into
+`projects/<song-slug>/reference/` — or generate a custom loop, breakbeat, pad,
+or vocal phrase locally with the **`musicgpt`** skill:
 
 ```sh
 mkdir -p projects/<song-slug>/reference
@@ -65,7 +68,8 @@ ffmpeg -y -i projects/<song-slug>/reference/source.wav \
 
 ### Beat-synced multi-slice bank
 
-Slice a loop into equal chunks (always add a ~5ms fade-in/out to prevent clicks):
+Slice a loop into equal chunks (always add a ~5ms fade-in/out to prevent
+clicks):
 
 ```sh
 # Example: 8 slices of 1 beat (0.46875s at 128 BPM) starting at 15.0s -> bank "vocal"
@@ -78,7 +82,8 @@ ffmpeg -y -ss 15.0 -t 3.75 -i projects/<song-slug>/reference/source.wav \
 
 ### Single one-shot sample
 
-Extract a single hit or phrase with optional loudness normalization (`loudnorm`):
+Extract a single hit or phrase with optional loudness normalization
+(`loudnorm`):
 
 ```sh
 ffmpeg -y -ss 30.0 -t 0.46875 -i projects/<song-slug>/reference/source.wav \
@@ -98,4 +103,8 @@ s('vocal:0 vocal:1 vocal:2 vocal:3').gain(0.75);
 s('~ hook ~ hook').gain(0.7);
 ```
 
-Save the sample(s) and `track.strudel` (the running studio watches the files and live-reloads `/samples/strudel.json` automatically), check `ai-music-studio status` for evaluation errors, and **prompt the human to listen in the Studio UI** and confirm the chops sound right before committing or layering more parts.
+Save the sample(s) and `track.strudel` (the running studio watches the files and
+live-reloads `/samples/strudel.json` automatically), check
+`ai-music-studio status` for evaluation errors, and **prompt the human to listen
+in the Studio UI** and confirm the chops sound right before committing or
+layering more parts.

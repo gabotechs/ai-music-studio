@@ -1,20 +1,27 @@
 ---
-
 name: fetch-audio
 description: Search and download audio samples, one-shots, stems, or reference tracks from public sample repositories (GitHub CC0 libraries, Strudel dough-samples manifests, Internet Archive, optional Freesound API) and online sources (YouTube, SoundCloud, Bandcamp, direct URLs) as WAV using curl, yt-dlp, and ffmpeg. Use when acquiring instrument one-shots, drum hits, reference tracks, acapellas, stems, or sample packs.
 ---
 
 # Fetch Audio
 
-Acquire audio from public sample repositories or online sources and save it as clean 44.1 kHz WAV (into `/tmp/` for immediate sample prep or `~/.ai-music-studio/projects/<song-slug>/reference/` for chopping). _(For original custom textures, synths, loops, or vocals, use the **`musicgpt`** skill instead.)_
+Acquire audio from public sample repositories or online sources and save it as
+clean 44.1 kHz WAV (into `/tmp/` for immediate sample prep or
+`~/.ai-music-studio/projects/<song-slug>/reference/` for chopping). _(For
+original custom textures, synths, loops, or vocals, use the **`musicgpt`** skill
+instead.)_
 
 ## 1. Public One-Shot & Instrument Sample Repositories (Zero API Key)
 
-When you need real studio-recorded instruments, orchestral notes, or classic drum hits, **search these open repositories with `curl` first** — they require no API key and serve clean `.wav` files directly.
+When you need real studio-recorded instruments, orchestral notes, or classic
+drum hits, **search these open repositories with `curl` first** — they require
+no API key and serve clean `.wav` files directly.
 
 ### A. Strudel `dough-samples` JSON Manifests (Fastest — CDN, no rate limit)
 
-Each JSON manifest in [`felixroos/dough-samples`](https://github.com/felixroos/dough-samples) has a `"_base"` URL and already URL-encoded relative audio paths:
+Each JSON manifest in
+[`felixroos/dough-samples`](https://github.com/felixroos/dough-samples) has a
+`"_base"` URL and already URL-encoded relative audio paths:
 
 | Manifest URL (`https://raw.githubusercontent.com/felixroos/dough-samples/main/...`) | Contents                                                                                       |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -37,12 +44,22 @@ curl -fL "https://raw.githubusercontent.com/sgossner/VCSL/master/<relative-path>
 
 ### B. Curated CC0 / Open Instrument Repos via GitHub Trees API
 
-For rich multi-articulation orchestral and acoustic `.wav` one-shots (already named by instrument, articulation, and pitch):
+For rich multi-articulation orchestral and acoustic `.wav` one-shots (already
+named by instrument, articulation, and pitch):
 
-- **[`sgossner/VSCO-2-CE`](https://github.com/sgossner/VSCO-2-CE)** (CC0) — Chamber orchestra `.wav`s: violins, violas, cellos, French horns, trumpets, trombones, timpani, woodwinds, harp, organ (spiccato, pizzicato, sustained, etc.).
-- **[`nbrosowsky/tonejs-instruments`](https://github.com/nbrosowsky/tonejs-instruments)** — Acoustic instruments (`violin`, `cello`, `contrabass`, `french-horn`, `trombone`, `trumpet`, `tuba`, `flute`, `clarinet`, `saxophone`, `piano`, `organ`, `harp`, `guitar-*`, `bass-electric`, `xylophone`) with `.wav` files under `samples/<instrument>/<note>.wav`.
+- **[`sgossner/VSCO-2-CE`](https://github.com/sgossner/VSCO-2-CE)** (CC0) —
+  Chamber orchestra `.wav`s: violins, violas, cellos, French horns, trumpets,
+  trombones, timpani, woodwinds, harp, organ (spiccato, pizzicato, sustained,
+  etc.).
+- **[`nbrosowsky/tonejs-instruments`](https://github.com/nbrosowsky/tonejs-instruments)**
+  — Acoustic instruments (`violin`, `cello`, `contrabass`, `french-horn`,
+  `trombone`, `trumpet`, `tuba`, `flute`, `clarinet`, `saxophone`, `piano`,
+  `organ`, `harp`, `guitar-*`, `bass-electric`, `xylophone`) with `.wav` files
+  under `samples/<instrument>/<note>.wav`.
 
-Cache the repo tree JSON in `/tmp` (unauthenticated GitHub API allows 60 req/hr), search paths, and **URL-encode spaces (`%20`) and `#` (`%23`)** before downloading from `raw.githubusercontent.com`:
+Cache the repo tree JSON in `/tmp` (unauthenticated GitHub API allows 60
+req/hr), search paths, and **URL-encode spaces (`%20`) and `#` (`%23`)** before
+downloading from `raw.githubusercontent.com`:
 
 ```sh
 # Cache tree once and search for matching .wav paths (e.g. French horn or violin)
@@ -57,7 +74,8 @@ curl -fL "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/${ENC_PATH
 
 ### C. Internet Archive Search & Metadata API (Broad CC0 / Public Domain Audio)
 
-Useful for public-domain sample packs, vintage synths, field recordings, and vocals:
+Useful for public-domain sample packs, vintage synths, field recordings, and
+vocals:
 
 ```sh
 # 1. Search items containing WAV audio
@@ -72,13 +90,15 @@ curl -fL "https://archive.org/download/<identifier>/<url-encoded-filename>" -o /
 
 ### D. Freesound API v2 (Optional — if `$FREESOUND_API_KEY` is set)
 
-If the environment already has `FREESOUND_API_KEY`, use Freesound's text search (600k+ tagged one-shots, drums, vocals, and SFX with duration/license filters):
+If the environment already has `FREESOUND_API_KEY`, use Freesound's text search
+(600k+ tagged one-shots, drums, vocals, and SFX with duration/license filters):
 
 ```sh
 curl -sf "https://freesound.org/apiv2/search/text/?query=epic+choir+one+shot&filter=duration:%5B0+TO+6%5D&fields=id,name,duration,license,previews&page_size=5&token=${FREESOUND_API_KEY}"
 ```
 
-Download `previews["preview-hq-mp3"]` (or `preview-hq-ogg`) and convert to 44.1 kHz `.wav` with `ffmpeg`.
+Download `previews["preview-hq-mp3"]` (or `preview-hq-ogg`) and convert to 44.1
+kHz `.wav` with `ffmpeg`.
 
 ## 2. Search & Download from YouTube, SoundCloud, or Bandcamp (`yt-dlp`)
 
@@ -98,7 +118,8 @@ yt-dlp -x --audio-format wav --audio-quality 0 --no-playlist \
   "<url-or-ytsearch1:query>"
 ```
 
-To download only a short section (faster for long videos) using `--download-sections`:
+To download only a short section (faster for long videos) using
+`--download-sections`:
 
 ```sh
 yt-dlp -x --audio-format wav --audio-quality 0 --no-playlist \
@@ -109,7 +130,8 @@ yt-dlp -x --audio-format wav --audio-quality 0 --no-playlist \
 
 ## 3. Download from Direct Audio URLs
 
-For direct `.wav`, `.mp3`, `.ogg`, or `.flac` links, fetch with `curl` and convert to 44.1 kHz WAV with `ffmpeg`:
+For direct `.wav`, `.mp3`, `.ogg`, or `.flac` links, fetch with `curl` and
+convert to 44.1 kHz WAV with `ffmpeg`:
 
 ```sh
 curl -fL "<direct-audio-url>" -o /tmp/raw_download.tmp
@@ -119,11 +141,15 @@ rm /tmp/raw_download.tmp
 
 ## 4. Verify & Hand Off
 
-Confirm duration, sample rate, and channels with `ffprobe` (or `ai-music-studio wav info`):
+Confirm duration, sample rate, and channels with `ffprobe` (or
+`ai-music-studio wav info`):
 
 ```sh
 ffprobe -v quiet -print_format json -show_format -show_streams /tmp/raw_download.wav
 ```
 
-- For **single pitched instrument notes**, hand off to **`sample-instrument`** to calibrate to `C2`, normalize, save to the working tree, and prompt the human to audition.
-- For **loops, stems, or reference recordings to slice**, hand off to **`chop-audio`**.
+- For **single pitched instrument notes**, hand off to **`sample-instrument`**
+  to calibrate to `C2`, normalize, save to the working tree, and prompt the
+  human to audition.
+- For **loops, stems, or reference recordings to slice**, hand off to
+  **`chop-audio`**.
