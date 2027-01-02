@@ -34,6 +34,7 @@ import {
 } from '../@common/queries';
 import { useStudio } from '../studio-engine/StudioContext';
 import { commitProjectChanges, restoreProjectFiles } from './@common/api';
+import { ConfirmDialog } from './@common/ConfirmDialog';
 
 /** Fetches a unified Git diff for working-tree changes or a specific commit via `GET /git/diff`. */
 async function fetchProjectGitDiff(opts?: {
@@ -690,113 +691,37 @@ export function ProjectGitPanel({
         </section>
       </div>
 
-      {/* Confirm Checkout with Uncommitted Changes */}
       {confirmCheckoutRef !== null && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="checkout-git-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && switchingRef === null) {
-              setConfirmCheckoutRef(null);
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && switchingRef === null) {
-              setConfirmCheckoutRef(null);
-            }
-          }}
+        <ConfirmDialog
+          title={`Checkout ${confirmCheckoutRef.label}?`}
+          confirmLabel={
+            switchingRef !== null ? 'Switching...' : 'Discard & Checkout'
+          }
+          busy={switchingRef !== null}
+          onCancel={() => setConfirmCheckoutRef(null)}
+          onConfirm={() => void performCheckout(confirmCheckoutRef.ref, true)}
         >
-          <div className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
-            <h3
-              id="checkout-git-title"
-              className="text-sm font-semibold text-zinc-100"
-            >
-              Checkout {confirmCheckoutRef.label}?
-            </h3>
-            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-              You have uncommitted changes in this project. Switching to{' '}
-              <code className="font-mono text-zinc-200">
-                {confirmCheckoutRef.label}
-              </code>{' '}
-              will discard those changes. Commit first if you want to keep them.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={switchingRef !== null}
-                onClick={() => setConfirmCheckoutRef(null)}
-                className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={switchingRef !== null}
-                onClick={() =>
-                  void performCheckout(confirmCheckoutRef.ref, true)
-                }
-                className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-40"
-              >
-                {switchingRef !== null ? 'Switching...' : 'Discard & Checkout'}
-              </button>
-            </div>
-          </div>
-        </div>
+          You have uncommitted changes in this project. Switching to{' '}
+          <code className="font-mono text-zinc-200">
+            {confirmCheckoutRef.label}
+          </code>{' '}
+          will discard those changes. Commit first if you want to keep them.
+        </ConfirmDialog>
       )}
 
-      {/* Confirm Discard All Uncommitted Changes */}
       {confirmDiscardAll && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="discard-git-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !busy) {
-              setConfirmDiscardAll(false);
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && !busy) {
-              setConfirmDiscardAll(false);
-            }
-          }}
+        <ConfirmDialog
+          title="Discard all uncommitted changes?"
+          confirmLabel={busy ? 'Discarding...' : 'Discard All'}
+          confirmIcon={<RotateCcw className="h-3.5 w-3.5" />}
+          busy={busy}
+          onCancel={() => setConfirmDiscardAll(false)}
+          onConfirm={() => void handleRestoreFiles()}
         >
-          <div className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
-            <h3
-              id="discard-git-title"
-              className="text-sm font-semibold text-zinc-100"
-            >
-              Discard all uncommitted changes?
-            </h3>
-            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-              This resets tracked files back to{' '}
-              <code className="font-mono text-zinc-200">HEAD</code> and removes
-              untracked files in this project.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmDiscardAll(false)}
-                className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleRestoreFiles()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-40"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                {busy ? 'Discarding...' : 'Discard All'}
-              </button>
-            </div>
-          </div>
-        </div>
+          This resets tracked files back to{' '}
+          <code className="font-mono text-zinc-200">HEAD</code> and removes
+          untracked files in this project.
+        </ConfirmDialog>
       )}
     </aside>
   );

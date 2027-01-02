@@ -9,6 +9,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -372,71 +373,79 @@ export function useStudioEngine(
     connectEventsRef.current?.(true);
   }, []);
 
-  async function handleUnlock() {
+  const handleUnlock = useCallback(async () => {
     const state = await ensureAudio();
     setAudioState(state);
     await sendAck({
       id: 'hello',
       ok: true,
       audioState: state,
-      playing: status === 'playing',
+      playing: statusRef.current === 'playing',
     });
-  }
+  }, []);
 
-  async function handleSave(code: string) {
-    if (status === 'playing') {
-      await handleEvaluate(code);
-      return;
-    }
-
-    if (activeFile && activeFile !== '(inline)') {
-      await saveTrackFile({ file: activeFile, code });
-      void invalidateGitQueries(queryClient);
-    }
-    savedCodeRef.current = code;
-    setDirty(false);
-
-    try {
-      await validatePatch(code);
+  const handleEvaluate = useCallback(
+    async (code: string) => {
       editorRef.current?.setError(null);
-      if (status === 'error') {
-        setStatus('stopped');
+      try {
+        const result = await playPatch(code);
+        savedCodeRef.current = code;
+        setDirty(false);
+        setAudioState(result.audioState);
+        setLocalSamples(result.localSamples);
+        setStatus('playing');
+
+        const currentFile = activeFileRef.current;
+        if (currentFile && currentFile !== '(inline)') {
+          await saveTrackFile({ file: currentFile, code });
+          void invalidateGitQueries(queryClient);
+        }
+
+        await sendAck({
+          id: 'ui-play',
+          ok: true,
+          audioState: result.audioState,
+          playing: true,
+          activeFile: currentFile,
+          localSamples: result.localSamples,
+        });
+      } catch (err) {
+        setStatus('error');
+        editorRef.current?.setError(err);
       }
-    } catch (err) {
-      editorRef.current?.setError(err);
-    }
-  }
+    },
+    [editorRef, queryClient],
+  );
 
-  async function handleEvaluate(code: string) {
-    editorRef.current?.setError(null);
-    try {
-      const result = await playPatch(code);
-      savedCodeRef.current = code;
-      setDirty(false);
-      setAudioState(result.audioState);
-      setLocalSamples(result.localSamples);
-      setStatus('playing');
+  const handleSave = useCallback(
+    async (code: string) => {
+      if (statusRef.current === 'playing') {
+        await handleEvaluate(code);
+        return;
+      }
 
-      if (activeFile && activeFile !== '(inline)') {
-        await saveTrackFile({ file: activeFile, code });
+      const currentFile = activeFileRef.current;
+      if (currentFile && currentFile !== '(inline)') {
+        await saveTrackFile({ file: currentFile, code });
         void invalidateGitQueries(queryClient);
       }
+      savedCodeRef.current = code;
+      setDirty(false);
 
-      await sendAck({
-        id: 'ui-play',
-        ok: true,
-        audioState: result.audioState,
-        playing: true,
-        activeFile,
-        localSamples: result.localSamples,
-      });
-    } catch (err) {
-      setStatus('error');
-      editorRef.current?.setError(err);
-    }
-  }
+      try {
+        await validatePatch(code);
+        editorRef.current?.setError(null);
+        if (statusRef.current === 'error') {
+          setStatus('stopped');
+        }
+      } catch (err) {
+        editorRef.current?.setError(err);
+      }
+    },
+    [editorRef, handleEvaluate, queryClient],
+  );
 
-  async function handlePause() {
+  const handlePause = useCallback(async () => {
     const state = pausePlayback();
     setAudioState(state);
     setStatus('stopped');
@@ -446,9 +455,9 @@ export function useStudioEngine(
       audioState: state,
       playing: false,
     });
-  }
+  }, []);
 
-  async function handleResume() {
+  const handleResume = useCallback(async () => {
     const state = await resumePlayback();
     setAudioState(state);
     setStatus('playing');
@@ -457,11 +466,11 @@ export function useStudioEngine(
       ok: true,
       audioState: state,
       playing: true,
-      activeFile,
+      activeFile: activeFileRef.current,
     });
-  }
+  }, []);
 
-  async function handleStop() {
+  const handleStop = useCallback(async () => {
     const state = stopPlayback();
     setAudioState(state);
     setStatus('stopped');
@@ -471,50 +480,53 @@ export function useStudioEngine(
       audioState: state,
       playing: false,
     });
-  }
+  }, []);
 
-  async function handleOpenFile(filePath: string) {
-    if (filePath === activeFileRef.current) return;
+  const handleOpenFile = useCallback(
+    async (filePath: string) => {
+      if (filePath === activeFileRef.current) return;
 
-    const wasPlaying = status === 'playing';
-    if (wasPlaying) {
-      const audio = stopPlayback();
-      setAudioState(audio);
-      setStatus('stopped');
-    }
+      const wasPlaying = statusRef.current === 'playing';
+      if (wasPlaying) {
+        const audio = stopPlayback();
+        setAudioState(audio);
+        setStatus('stopped');
+      }
 
-    const data = await fetchTrackFile(filePath);
-    if (!data) return;
-    activeFileRef.current = data.file;
-    setActiveFile(data.file);
-    savedCodeRef.current = data.code;
-    editorRef.current?.setValue(data.code, { clearHistory: true });
-    editorRef.current?.setError(null);
-    setDirty(false);
-    window.history.replaceState(
-      null,
-      '',
-      `/?file=${encodeURIComponent(data.file)}`,
-    );
-    const samples = await refreshLocalSamples();
-    setLocalSamples(samples);
-    try {
-      await validatePatch(data.code);
+      const data = await fetchTrackFile(filePath);
+      if (!data) return;
+      activeFileRef.current = data.file;
+      setActiveFile(data.file);
+      savedCodeRef.current = data.code;
+      editorRef.current?.setValue(data.code, { clearHistory: true });
       editorRef.current?.setError(null);
-    } catch (err) {
-      editorRef.current?.setError(err);
-    }
-    await sendAck({
-      id: 'ui-open',
-      ok: true,
-      audioState: getAudioState(),
-      playing: false,
-      activeFile: data.file,
-      localSamples: samples,
-    });
-  }
+      setDirty(false);
+      window.history.replaceState(
+        null,
+        '',
+        `/?file=${encodeURIComponent(data.file)}`,
+      );
+      const samples = await refreshLocalSamples();
+      setLocalSamples(samples);
+      try {
+        await validatePatch(data.code);
+        editorRef.current?.setError(null);
+      } catch (err) {
+        editorRef.current?.setError(err);
+      }
+      await sendAck({
+        id: 'ui-open',
+        ok: true,
+        audioState: getAudioState(),
+        playing: false,
+        activeFile: data.file,
+        localSamples: samples,
+      });
+    },
+    [editorRef],
+  );
 
-  async function handleRelocateActiveFile(nextFilePath: string) {
+  const handleRelocateActiveFile = useCallback(async (nextFilePath: string) => {
     activeFileRef.current = nextFilePath;
     setActiveFile(nextFilePath);
     window.history.replaceState(
@@ -528,14 +540,14 @@ export function useStudioEngine(
       id: 'ui-rename',
       ok: true,
       audioState: getAudioState(),
-      playing: status === 'playing',
+      playing: statusRef.current === 'playing',
       activeFile: nextFilePath,
       localSamples: samples,
     });
-  }
+  }, []);
 
-  async function handleCloseFile() {
-    if (status === 'playing') {
+  const handleCloseFile = useCallback(async () => {
+    if (statusRef.current === 'playing') {
       const audio = stopPlayback();
       setAudioState(audio);
       setStatus('stopped');
@@ -558,9 +570,9 @@ export function useStudioEngine(
       activeFile: null,
       localSamples: samples,
     });
-  }
+  }, [editorRef]);
 
-  async function handleRefreshSamples() {
+  const handleRefreshSamples = useCallback(async () => {
     const samples = await refreshLocalSamples();
     setLocalSamples(samples);
     void invalidateSampleQueries(queryClient);
@@ -568,71 +580,98 @@ export function useStudioEngine(
       id: 'ui-samples',
       ok: true,
       audioState: getAudioState(),
-      playing: status === 'playing',
+      playing: statusRef.current === 'playing',
       localSamples: samples,
     });
     return samples;
-  }
+  }, [queryClient]);
 
-  async function handleApplyTrackCode(code: string) {
-    savedCodeRef.current = code;
-    editorRef.current?.setValue(code);
-    editorRef.current?.setError(null);
-    setDirty(false);
+  const handleApplyTrackCode = useCallback(
+    async (code: string) => {
+      savedCodeRef.current = code;
+      editorRef.current?.setValue(code);
+      editorRef.current?.setError(null);
+      setDirty(false);
 
-    if (status === 'playing') {
+      if (statusRef.current === 'playing') {
+        try {
+          const result = await playPatch(code);
+          setAudioState(result.audioState);
+          setLocalSamples(result.localSamples);
+          setStatus('playing');
+        } catch (err) {
+          setStatus('error');
+          editorRef.current?.setError(err);
+        }
+        return;
+      }
+
       try {
-        const result = await playPatch(code);
-        setAudioState(result.audioState);
-        setLocalSamples(result.localSamples);
-        setStatus('playing');
+        await validatePatch(code);
+        editorRef.current?.setError(null);
+        if (statusRef.current === 'error') {
+          setStatus('stopped');
+        }
       } catch (err) {
-        setStatus('error');
         editorRef.current?.setError(err);
       }
-      return;
-    }
+    },
+    [editorRef],
+  );
 
-    try {
-      await validatePatch(code);
-      editorRef.current?.setError(null);
-      if (status === 'error') {
-        setStatus('stopped');
-      }
-    } catch (err) {
-      editorRef.current?.setError(err);
-    }
-  }
-
-  function markTrackSaved(code: string) {
+  const markTrackSaved = useCallback((code: string) => {
     savedCodeRef.current = code;
     setDirty(false);
-  }
+  }, []);
 
-  function handleEditorChange(value: string) {
+  const handleEditorChange = useCallback((value: string) => {
     setDirty(value !== savedCodeRef.current);
-  }
+  }, []);
 
-  return {
-    status,
-    serverConnection,
-    audioState,
-    activeFile,
-    localSamples,
-    dirty,
-    handleReconnectServer,
-    handleUnlock,
-    handleSave,
-    handleEvaluate,
-    handlePause,
-    handleResume,
-    handleStop,
-    handleOpenFile,
-    handleRelocateActiveFile,
-    handleCloseFile,
-    handleRefreshSamples,
-    handleApplyTrackCode,
-    markTrackSaved,
-    handleEditorChange,
-  };
+  return useMemo(
+    () => ({
+      status,
+      serverConnection,
+      audioState,
+      activeFile,
+      localSamples,
+      dirty,
+      handleReconnectServer,
+      handleUnlock,
+      handleSave,
+      handleEvaluate,
+      handlePause,
+      handleResume,
+      handleStop,
+      handleOpenFile,
+      handleRelocateActiveFile,
+      handleCloseFile,
+      handleRefreshSamples,
+      handleApplyTrackCode,
+      markTrackSaved,
+      handleEditorChange,
+    }),
+    [
+      status,
+      serverConnection,
+      audioState,
+      activeFile,
+      localSamples,
+      dirty,
+      handleReconnectServer,
+      handleUnlock,
+      handleSave,
+      handleEvaluate,
+      handlePause,
+      handleResume,
+      handleStop,
+      handleOpenFile,
+      handleRelocateActiveFile,
+      handleCloseFile,
+      handleRefreshSamples,
+      handleApplyTrackCode,
+      markTrackSaved,
+      handleEditorChange,
+    ],
+  );
 }

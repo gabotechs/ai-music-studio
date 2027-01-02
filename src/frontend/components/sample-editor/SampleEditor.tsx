@@ -25,6 +25,7 @@ import {
 } from '../../@common/queries';
 import { useStudio } from '../../studio-engine/StudioContext';
 import { commitProjectChanges, restoreProjectFiles } from '../@common/api';
+import { ConfirmDialog } from '../@common/ConfirmDialog';
 import { SampleMetadataForm } from './SampleMetadataForm';
 import { SampleVersionTimeline } from './SampleVersionTimeline';
 import { StrudelAuditionStrip } from './StrudelAuditionStrip';
@@ -253,57 +254,19 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
       </div>
 
       {confirmDelete && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-sample-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !deletingSample) {
-              setConfirmDelete(false);
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && !deletingSample) {
-              setConfirmDelete(false);
-            }
-          }}
+        <ConfirmDialog
+          title="Delete sample?"
+          confirmLabel={deletingSample ? 'Deleting...' : 'Delete'}
+          confirmIcon={<Trash2 className="h-3.5 w-3.5" />}
+          busy={deletingSample}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => void handleDeleteSample()}
         >
-          <div className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
-            <h3
-              id="delete-sample-title"
-              className="text-sm font-semibold text-zinc-100"
-            >
-              Delete sample?
-            </h3>
-            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-              Are you sure you want to delete{' '}
-              <span className="font-medium text-zinc-200">{sample.name}</span> (
-              <code className="font-mono text-zinc-300">{sample.id}</code>)?
-              This removes the sample file and its metadata from the working
-              tree.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={deletingSample}
-                onClick={() => setConfirmDelete(false)}
-                className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={deletingSample}
-                onClick={() => void handleDeleteSample()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-40"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {deletingSample ? 'Deleting...' : 'Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
+          Are you sure you want to delete{' '}
+          <span className="font-medium text-zinc-200">{sample.name}</span> (
+          <code className="font-mono text-zinc-300">{sample.id}</code>)? This
+          removes the sample file and its metadata from the working tree.
+        </ConfirmDialog>
       )}
     </div>
   );
