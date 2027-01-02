@@ -226,7 +226,7 @@ export function SampleEditor({ sample, onClose }: SampleEditorProps) {
         onError={setError}
       />
 
-      <StrudelAuditionStrip sampleId={sample.id} />
+      <StrudelAuditionStrip key={sample.id} sampleId={sample.id} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SampleMetadataForm

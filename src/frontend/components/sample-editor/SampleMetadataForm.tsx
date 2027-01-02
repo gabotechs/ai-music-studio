@@ -4,7 +4,7 @@
  */
 
 import { Check } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type {
   ErrorResponse,
   SampleInfo,
@@ -39,13 +39,21 @@ export function SampleMetadataForm({
 }: SampleMetadataFormProps) {
   const [name, setName] = useState(sample.name);
   const [description, setDescription] = useState(sample.description);
+  const [prevSampleMeta, setPrevSampleMeta] = useState({
+    name: sample.name,
+    description: sample.description,
+  });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
+  if (
+    prevSampleMeta.name !== sample.name ||
+    prevSampleMeta.description !== sample.description
+  ) {
+    setPrevSampleMeta({ name: sample.name, description: sample.description });
     setName(sample.name);
     setDescription(sample.description);
-  }, [sample.name, sample.description]);
+  }
 
   async function handleSave() {
     setSaving(true);

@@ -35,12 +35,6 @@ export function StrudelAuditionStrip({ sampleId }: StrudelAuditionStripProps) {
     };
   }, []);
 
-  useEffect(() => {
-    playerRef.current?.stop();
-    setSnippet(`note("c4 d4 e4 g4").s("${sampleId}")`);
-    setError(null);
-  }, [sampleId]);
-
   async function runSnippet() {
     setError(null);
     try {

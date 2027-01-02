@@ -5,7 +5,6 @@
  */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useAtomValue } from 'jotai';
 import {
   Clock,
   Eye,
@@ -17,7 +16,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type Ref, useState } from 'react';
 import type {
   ErrorResponse,
   GitCheckoutRequest,
@@ -35,7 +34,6 @@ import {
 } from '../@common/queries';
 import { useStudio } from '../studio-engine/StudioContext';
 import { commitProjectChanges, restoreProjectFiles } from './@common/api';
-import { commitPromptRequestAtom } from './@common/atoms';
 
 /** Fetches a unified Git diff for working-tree changes or a specific commit via `GET /git/diff`. */
 async function fetchProjectGitDiff(opts?: {
@@ -89,6 +87,7 @@ async function checkoutProjectRef(
 }
 
 export interface ProjectGitPanelProps {
+  commitInputRef?: Ref<HTMLInputElement>;
   onClose: () => void;
 }
 
@@ -129,7 +128,10 @@ function getBasename(filePath: string | null): string | null {
   return parts[parts.length - 1] || null;
 }
 
-export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
+export function ProjectGitPanel({
+  commitInputRef,
+  onClose,
+}: ProjectGitPanelProps) {
   const {
     activeFile,
     dirty,
@@ -139,7 +141,6 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
     markTrackSaved,
   } = useStudio();
   const queryClient = useQueryClient();
-  const commitPromptRequest = useAtomValue(commitPromptRequestAtom);
 
   const [scope, setScope] = useState<'all' | 'track'>('all');
   const [message, setMessage] = useState('');
@@ -158,7 +159,6 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
   } | null>(null);
   const [confirmDiscardAll, setConfirmDiscardAll] = useState(false);
 
-  const inputRef = useRef<HTMLInputElement | null>(null);
   const activeTrackName = getBasename(activeFile);
 
   const historyPaths =
@@ -186,12 +186,6 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
     },
     enabled: showWorkingDiff,
   });
-
-  useEffect(() => {
-    if (commitPromptRequest > 0) {
-      inputRef.current?.focus();
-    }
-  }, [commitPromptRequest]);
 
   const changes = gitStatus?.changes ?? [];
   const hasPendingChanges = dirty || Boolean(gitStatus?.hasChanges);
@@ -479,7 +473,7 @@ export function ProjectGitPanel({ onClose }: ProjectGitPanelProps) {
             className="flex flex-col gap-2"
           >
             <input
-              ref={inputRef}
+              ref={commitInputRef}
               type="text"
               aria-label="Commit message"
               placeholder="Commit message (e.g. Add chorus bass)..."

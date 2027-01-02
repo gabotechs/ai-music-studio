@@ -5,7 +5,7 @@
  */
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useAtom, useAtomValue } from 'jotai';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { gitPanelOpenAtom, vimModeAtom } from './@common/atoms';
 import {
   createStudioQueryClient,
@@ -58,6 +58,25 @@ function StudioWorkspace() {
   const [gitPanelOpen, setGitPanelOpen] = useAtom(gitPanelOpenAtom);
   const { data: projectGitStatus } = useProjectGitStatusQuery(activeFile);
   const gitBaseCode = useGitHeadFileQuery(activeFile, projectGitStatus);
+  const commitInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingCommitFocusRef = useRef(false);
+
+  const attachCommitInput = useCallback((el: HTMLInputElement | null) => {
+    commitInputRef.current = el;
+    if (el && pendingCommitFocusRef.current) {
+      pendingCommitFocusRef.current = false;
+      el.focus();
+    }
+  }, []);
+
+  const handleCommitClick = () => {
+    setGitPanelOpen(true);
+    if (commitInputRef.current) {
+      commitInputRef.current.focus();
+    } else {
+      pendingCommitFocusRef.current = true;
+    }
+  };
 
   useSaveShortcut(saveCurrent);
 
@@ -71,7 +90,7 @@ function StudioWorkspace() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
-      <StudioHeader />
+      <StudioHeader onCommitClick={handleCommitClick} />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <ProjectSidebar />
@@ -108,7 +127,10 @@ function StudioWorkspace() {
         </main>
 
         {gitPanelOpen && (
-          <ProjectGitPanel onClose={() => setGitPanelOpen(false)} />
+          <ProjectGitPanel
+            commitInputRef={attachCommitInput}
+            onClose={() => setGitPanelOpen(false)}
+          />
         )}
       </div>
 

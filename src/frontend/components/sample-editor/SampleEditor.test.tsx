@@ -359,6 +359,7 @@ describe('SampleEditor (real server + Git integration)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Crisp Snare v2' }),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^name$/i)).toHaveValue('Crisp Snare v2');
     expect(projectFetchCount).toBe(0);
   });
 
