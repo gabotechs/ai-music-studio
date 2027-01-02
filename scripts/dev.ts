@@ -12,9 +12,13 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Launcher } from 'chrome-launcher';
+import {
+  DEFAULT_DEV_SERVER_PORT,
+  DEFAULT_DEV_UI_PORT,
+} from '../src/@common/ports.ts';
 
-const SERVER_PORT = Number(process.env.STRUDEL_PORT || 4322);
-const UI_PORT = 5173;
+const SERVER_PORT = Number(process.env.STRUDEL_PORT || DEFAULT_DEV_SERVER_PORT);
+const UI_PORT = DEFAULT_DEV_UI_PORT;
 const UI_URL = `http://127.0.0.1:${UI_PORT}`;
 const SERVER_URL = `http://127.0.0.1:${SERVER_PORT}`;
 const targetArg = process.argv[2];

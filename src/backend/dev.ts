@@ -5,10 +5,11 @@
  * Unlike `studio:play`, this does not shut down when the browser disconnects,
  * so Vite HMR reloads and manual refreshes work seamlessly.
  */
+import { DEFAULT_DEV_SERVER_PORT } from '../@common/ports.ts';
 import { createStudioServer } from './server.ts';
 
 const HOST = '127.0.0.1';
-const PORT = Number(process.env.STRUDEL_PORT || 4322);
+const PORT = Number(process.env.STRUDEL_PORT || DEFAULT_DEV_SERVER_PORT);
 
 const studio = createStudioServer({ host: HOST, port: PORT });
 

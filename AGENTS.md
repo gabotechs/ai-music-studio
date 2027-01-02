@@ -26,10 +26,10 @@ AI Music Studio is a local, Strudel-powered music studio combining:
 ## Commands
 
 ```sh
-# Development (runs Hono server via tsx watch + Vite UI on :5173)
+# Development (runs Hono server on :4323 via tsx watch + Vite UI on :5173)
 npm run dev
-npm run dev:server   # Hono API server only (127.0.0.1:4322)
-npm run dev:ui       # Vite dev server only (127.0.0.1:5173, proxies API to :4322)
+npm run dev:server   # Hono API server only (127.0.0.1:4323)
+npm run dev:ui       # Vite dev server only (127.0.0.1:5173, proxies API to :4323)
 
 # Build & Typecheck
 npm run build        # Builds frontend, offline-renderer, backend, CLI, and shared into dist/
@@ -149,11 +149,12 @@ workflows:
 - **Module system & TypeScript:** Pure ESM (`"type": "module"`), `strict: true`,
   `moduleResolution: "bundler"`. Keep shared request/response and SSE types in
   `src/@common/protocol.ts`.
-- **Server:** Loopback-only (`127.0.0.1`, port `STRUDEL_PORT` or `4322`). Keep
-  filesystem access restricted to allowed workspace/studio directories. The
-  server automatically watches the active `.strudel` file (`watchActiveFile`)
-  and pushes saved edits to the browser over SSE (~150ms)—do **not** run `play`
-  or `curl POST /play` to reload an already-active track.
+- **Server:** Loopback-only (`127.0.0.1`, port `STRUDEL_PORT` or `4322` in
+  production / `4323` in development). Keep filesystem access restricted to
+  allowed workspace/studio directories. The server automatically watches the
+  active `.strudel` file (`watchActiveFile`) and pushes saved edits to the
+  browser over SSE (~150ms)—do **not** run `play` or `curl POST /play` to reload
+  an already-active track.
 - **Frontend:** React 19, Tailwind CSS v4, Jotai for editor state, Monaco Editor
   (`monaco-editor`, `monaco-vim`, `@shikijs/monaco`) for `.strudel` editing.
   Keep single-component HTTP calls colocated with their caller and shared
