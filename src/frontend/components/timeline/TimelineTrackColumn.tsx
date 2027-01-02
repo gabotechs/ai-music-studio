@@ -3,6 +3,7 @@
  * clickable sample-editor navigation, and per-lane Mute/Solo/Reset controls.
  */
 import { Headphones, Volume2, VolumeX } from 'lucide-react';
+import { STEM_GROUP_COLORS } from '../../../@common/lane';
 import type { SampleInfo } from '../../../@common/protocol';
 import type { TimelineLane } from '../../studio-engine/timeline';
 import { GUTTER_WIDTH, RULER_HEIGHT } from './constants';
@@ -61,6 +62,10 @@ export function TimelineTrackColumn({
           const isMuted = mixer.muted.has(lane.name);
           const isSoloed = mixer.soloed.has(lane.name);
           const audible = isLaneAudible(lane.name, mixer, lanes);
+          const prevGroup = idx > 0 ? lanes[idx - 1].group : undefined;
+          const isGroupBoundary = idx > 0 && lane.group !== prevGroup;
+          const isGroupStart =
+            Boolean(lane.group) && (idx === 0 || lane.group !== prevGroup);
           const labelClass = `flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-left font-mono text-[11px] transition-opacity ${
             audible ? 'opacity-100' : 'opacity-40'
           }`;
@@ -69,15 +74,31 @@ export function TimelineTrackColumn({
             <div
               key={lane.name}
               data-lane-audible={audible ? 'true' : 'false'}
-              className={`flex w-full min-w-0 flex-1 items-center gap-1.5 overflow-hidden px-2 ${
-                idx > 0 ? 'border-t border-[#1f1f23]' : ''
+              data-lane-group={lane.group}
+              style={
+                lane.group
+                  ? {
+                      boxShadow: `inset 2px 0 0 ${STEM_GROUP_COLORS[lane.group]}`,
+                    }
+                  : undefined
+              }
+              className={`flex w-full min-w-0 flex-1 items-center gap-1 overflow-hidden px-2 ${
+                isGroupBoundary
+                  ? 'border-t border-zinc-700/80'
+                  : idx > 0
+                    ? 'border-t border-[#1f1f23]'
+                    : ''
               }`}
             >
               {sample ? (
                 <button
                   type="button"
                   onClick={() => onSelectSample(sample)}
-                  title={`Open ${sample.name} in Sample Editor`}
+                  title={
+                    lane.group
+                      ? `${lane.group} · Open ${sample.name} in Sample Editor`
+                      : `Open ${sample.name} in Sample Editor`
+                  }
                   className={`${labelClass} h-full cursor-pointer rounded-sm px-0.5 text-zinc-300 transition-colors hover:bg-zinc-800/80 hover:text-zinc-50`}
                 >
                   <span
@@ -89,7 +110,9 @@ export function TimelineTrackColumn({
                 </button>
               ) : (
                 <div
-                  title={lane.name}
+                  title={
+                    lane.group ? `${lane.group} · ${lane.name}` : lane.name
+                  }
                   className={`${labelClass} cursor-default px-0.5 text-zinc-400`}
                 >
                   <span
@@ -99,6 +122,15 @@ export function TimelineTrackColumn({
                   />
                   <span className="truncate">{lane.name}</span>
                 </div>
+              )}
+
+              {isGroupStart && lane.group && (
+                <span
+                  data-group-badge={lane.group}
+                  className="shrink-0 rounded bg-zinc-800/90 px-1 py-px font-mono text-[8px] uppercase tracking-wider text-zinc-400"
+                >
+                  {lane.group}
+                </span>
               )}
 
               <div className="flex shrink-0 items-center gap-0.5">

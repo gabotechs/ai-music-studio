@@ -65,4 +65,32 @@ describe('TimelineTrackColumn', () => {
     await user.click(screen.getByRole('button', { name: /^reset$/i }));
     expect(onResetMixer).toHaveBeenCalledTimes(1);
   });
+
+  it('shows a group badge only on the first lane of each DAW group', () => {
+    render(
+      <TimelineTrackColumn
+        lanes={[
+          { name: 'bd', color: '#fb7185', group: 'drums' },
+          { name: 'sd', color: '#fb7185', group: 'drums' },
+          { name: 'sub-bass', color: '#a78bfa', group: 'bass' },
+          { name: 'bell', color: '#34d399' },
+        ]}
+        sampleById={new Map()}
+        mixer={{ muted: new Set(), soloed: new Set() }}
+        contentHeight={160}
+        onSelectSample={vi.fn()}
+        onToggleMute={vi.fn()}
+        onToggleSolo={vi.fn()}
+        onResetMixer={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('drums')).toHaveLength(1);
+    expect(screen.getAllByText('bass')).toHaveLength(1);
+    expect(screen.getByText('sd').closest('[data-lane-group]')).toHaveAttribute(
+      'data-lane-group',
+      'drums',
+    );
+    expect(screen.getByText('bell').closest('[data-lane-group]')).toBeNull();
+  });
 });

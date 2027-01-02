@@ -215,6 +215,31 @@ const pad = note('<[f3,ab3,c4,eb4]>')
 const ducker = kick.duckorbit(2).duckattack(0.15).duckdepth(0.8);
 ```
 
+## Timeline Stem Ordering (`.label`)
+
+Use Strudel's built-in `.label(...)` control to organize stems in classic DAW
+top-to-bottom order on the song timeline (with zero audio side effects):
+
+- **Canonical group order:** `drums` → `perc` → `bass` → `chords` → `keys` →
+  `guitar` → `pads` → `lead` → `strings` → `brass` → `fx` → `vocals` → untagged.
+  Common aliases work too (e.g. `kit`, `percussion`, `piano`, `gtr`, `melody`,
+  `arp`, `vox`, `sfx`).
+- **Group a stack of samples:** `.label("drums")` keeps each sample (`bd`, `sd`,
+  `hh`) as its own lane while sorting them together under Drums.
+- **Group + custom lane name:** `.label("bass:sub-bass")` (Strudel splits `:`
+  into `label` + `activeLabel`) sorts under Bass and displays the lane as
+  `sub-bass` instead of `sawtooth` (also matching `--solo`/`--mute`/`--stems`).
+- **Colors:** Each lane keeps a distinct palette color on the timeline while its
+  left accent bar reflects its DAW group; add `.color("#...")` on any lane to
+  override its color.
+
+```js
+stack(s('bd*4'), s('~ sd ~ sd'), s('hh*8')).label('drums');
+note('c2 g1').s('sawtooth').label('bass:sub-bass');
+note('c4 e4 g4').s('piano').label('keys:chords');
+note('g5 a5').s('sawtooth').label('lead:arp');
+```
+
 ## Live-Editing & Verification
 
 The studio server (`src/backend/server.ts`) watches the active `.strudel` file

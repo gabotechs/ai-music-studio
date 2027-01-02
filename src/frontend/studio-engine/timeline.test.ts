@@ -82,6 +82,44 @@ describe('groupTimelineLanes', () => {
     assert.equal(lanes[1].name, 'sd');
     assert.notEqual(lanes[0].color, lanes[1].color);
   });
+
+  it('sorts tagged lanes in canonical DAW order while preserving intra-group order and custom colors', () => {
+    const events = extractTimelineEvents([
+      makeHap(0, 0.5, { s: 'vox', label: 'vocals', activeLabel: 'lead-vox' }),
+      makeHap(0, 0.5, {
+        s: 'sawtooth',
+        note: 'g4',
+        label: 'lead',
+        activeLabel: 'arp',
+        color: '#112233',
+      }),
+      makeHap(0, 0.5, { s: 'bell' }),
+      makeHap(0, 0.5, {
+        s: 'sawtooth',
+        note: 'c2',
+        label: 'bass',
+        activeLabel: 'sub-bass',
+      }),
+      makeHap(0, 0.5, { s: 'sd', label: 'drums' }),
+      makeHap(0.25, 0.5, { s: 'bd', label: 'drums' }),
+    ]);
+
+    const lanes = groupTimelineLanes(events);
+    assert.deepEqual(
+      lanes.map((l) => [l.name, l.group]),
+      [
+        ['sd', 'drums'],
+        ['bd', 'drums'],
+        ['sub-bass', 'bass'],
+        ['arp', 'lead'],
+        ['lead-vox', 'vocals'],
+        ['bell', undefined],
+      ],
+    );
+    // Lanes within the same group keep distinct colors; explicit .color() overrides palette
+    assert.notEqual(lanes[0].color, lanes[1].color);
+    assert.equal(lanes[3].color, '#112233');
+  });
 });
 
 describe('computeTimelineWindow', () => {
