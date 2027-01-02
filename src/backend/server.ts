@@ -14,6 +14,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import type { SSEStreamingApi } from 'hono/streaming';
+import { DEFAULT_SERVER_PORT } from '../@common/ports.ts';
 import type {
   EngineAck,
   PlayCommand,
@@ -54,7 +55,7 @@ export interface StudioServerOptions {
  */
 export function createStudioServer({
   host = '127.0.0.1',
-  port = 4322,
+  port = DEFAULT_SERVER_PORT,
   studioHomeDir,
   samplesDir: customSamplesDir,
   onClientDisconnect,

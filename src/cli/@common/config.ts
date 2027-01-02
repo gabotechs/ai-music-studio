@@ -1,10 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { DEFAULT_SERVER_PORT } from '../../@common/ports.ts';
 import type { StudioStatus } from '../../@common/protocol.ts';
 import { createStudioServer } from '../../backend/server.ts';
 
 export const HOST = '127.0.0.1';
-export const PORT = Number(process.env.STRUDEL_PORT || 4322);
+export const PORT = Number(process.env.STRUDEL_PORT || DEFAULT_SERVER_PORT);
 export const BASE_URL = `http://${HOST}:${PORT}`;
 
 async function getProjectsDirInMemory(): Promise<string> {

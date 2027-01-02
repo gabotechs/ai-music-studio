@@ -3,8 +3,12 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { devPerfPlugin } from './scripts/devPerfPlugin.ts';
+import {
+  DEFAULT_DEV_SERVER_PORT,
+  DEFAULT_DEV_UI_PORT,
+} from './src/@common/ports.ts';
 
-const serverPort = Number(process.env.STRUDEL_PORT || 4322);
+const serverPort = Number(process.env.STRUDEL_PORT || DEFAULT_DEV_SERVER_PORT);
 const serverTarget = `http://127.0.0.1:${serverPort}`;
 
 export default defineConfig({
@@ -23,7 +27,7 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
-    port: 5173,
+    port: DEFAULT_DEV_UI_PORT,
     proxy: {
       '/events': serverTarget,
       '/ack': serverTarget,

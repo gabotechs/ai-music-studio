@@ -53,11 +53,12 @@ exists):
     serves both API and built UI).
   - CLI command: `ai-music-studio <subcommand>`.
 - **Development mode** (prompting inside the `ai-music-studio` source repo):
-  - API server: `http://127.0.0.1:${STRUDEL_PORT:-4322}` (`npm run dev:server`,
-    hot-reloading Hono backend).
+  - API server: `http://127.0.0.1:${STRUDEL_PORT:-4323}` (`npm run dev:server`,
+    hot-reloading Hono backend; uses `4323` by default so it does not collide
+    with a production studio server on `4322`).
   - Vite UI dev server: `http://127.0.0.1:5173` (`npm run dev:ui`, proxies API
-    requests to `:4322`).
-  - CLI from source: `npx tsx src/cli/index.ts <subcommand>`.
+    requests to `:4323`).
+  - CLI from source: `STRUDEL_PORT=4323 npx tsx src/cli/index.ts <subcommand>`.
 
 ## 3. Inspect First, Spawn Only If Needed
 
@@ -65,6 +66,7 @@ exists):
 server the user already started and avoid `EADDRINUSE` port conflicts.
 
 ```sh
+# Standard mode: default 4322; Development mode: default 4323
 PORT="${STRUDEL_PORT:-4322}"
 curl -sf "http://127.0.0.1:${PORT}/status"
 ```
@@ -92,6 +94,7 @@ Do **not** spawn another server process on that port. Inspect the JSON response
      starting a new server:
 
      ```sh
+     # Use 4323 in development mode (or ${STRUDEL_PORT})
      curl -sf -X POST "http://127.0.0.1:${STRUDEL_PORT:-4322}/play" \
        -H 'Content-Type: application/json' \
        -d '{"file":"/absolute/path/to/track.strudel"}'
@@ -124,12 +127,12 @@ studio window closes.
   npm run dev -- /absolute/path/to/track.strudel
   ```
 
-  _(If only `:4322` is down while Vite `:5173` is already running, spawn
+  _(If only `:4323` is down while Vite `:5173` is already running, spawn
   `npm run dev:server` instead of `npm run dev` so Vite doesn't collide.)_
 
 After launching in the background, wait briefly and poll
-`curl -sf "http://127.0.0.1:${STRUDEL_PORT:-4322}/status"` until
-`connected: true`.
+`curl -sf "http://127.0.0.1:${STRUDEL_PORT:-4322}/status"` (or `:4323` in
+development mode) until `connected: true`.
 
 ### Process ownership rules
 
