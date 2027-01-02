@@ -1,8 +1,10 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gitRevisionAtom, samplesRevisionAtom } from '../@common/atoms';
+import { samplesRevisionAtom } from '../@common/atoms';
+import { createStudioQueryClient, queryKeys } from '../@common/queries';
 import type { TrackEditorHandle } from '../@common/types';
 import { useStudioEngine } from './useStudioEngine';
 
@@ -97,16 +99,20 @@ describe('useStudioEngine server connection lifecycle', () => {
 
   function mountEngine() {
     const store = createStore();
+    const queryClient = createStudioQueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
     const editorRef = { current: null as TrackEditorHandle | null };
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <Provider store={store}>{children}</Provider>
+      <QueryClientProvider client={queryClient}>
+        <Provider store={store}>{children}</Provider>
+      </QueryClientProvider>
     );
     const hook = renderHook(() => useStudioEngine(editorRef), { wrapper });
-    return { ...hook, store };
+    return { ...hook, store, queryClient, invalidateSpy };
   }
 
   it('tracks connecting -> connected -> disconnected -> connected and resyncs on reconnect', async () => {
-    const { result, store } = mountEngine();
+    const { result, store, invalidateSpy } = mountEngine();
     expect(result.current.serverConnection).toBe('connecting');
 
     await act(async () => {
@@ -123,7 +129,7 @@ describe('useStudioEngine server connection lifecycle', () => {
     });
     expect(result.current.serverConnection).toBe('connected');
     expect(store.get(samplesRevisionAtom)).toBe(0);
-    expect(store.get(gitRevisionAtom)).toBe(0);
+    expect(invalidateSpy).not.toHaveBeenCalled();
 
     // Server goes down and EventSource transitions to CLOSED (e.g. proxy 500)
     await act(async () => {
@@ -145,7 +151,10 @@ describe('useStudioEngine server connection lifecycle', () => {
     });
     expect(result.current.serverConnection).toBe('connected');
     expect(store.get(samplesRevisionAtom)).toBe(1);
-    expect(store.get(gitRevisionAtom)).toBe(1);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.gitAll });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: queryKeys.projectTreeAll,
+    });
   });
 
   it('transitions to reconnecting on manual retry and connects immediately when server responds', async () => {
@@ -174,7 +183,7 @@ describe('useStudioEngine server connection lifecycle', () => {
   });
 
   it('stops auto-reconnecting when superseded by another tab and allows explicit takeover', async () => {
-    const { result, store } = mountEngine();
+    const { result, store, invalidateSpy } = mountEngine();
 
     await act(async () => {
       await Promise.resolve();
@@ -215,6 +224,9 @@ describe('useStudioEngine server connection lifecycle', () => {
     });
     expect(result.current.serverConnection).toBe('connected');
     expect(store.get(samplesRevisionAtom)).toBe(1);
-    expect(store.get(gitRevisionAtom)).toBe(1);
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.gitAll });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: queryKeys.projectTreeAll,
+    });
   });
 });

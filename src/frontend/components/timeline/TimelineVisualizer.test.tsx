@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createStore, Provider } from 'jotai';
@@ -6,7 +7,8 @@ import type {
   ProjectTreeResponse,
   SampleInfo,
 } from '../../../@common/protocol';
-import { projectTreeAtom, selectedSampleAtom } from '../../@common/atoms';
+import { selectedSampleKeyAtom } from '../../@common/atoms';
+import { createStudioQueryClient, queryKeys } from '../../@common/queries';
 import {
   StudioContext,
   type StudioContextValue,
@@ -67,11 +69,14 @@ function renderTimeline(
   projectTree: ProjectTreeResponse | null = null,
 ) {
   const store = createStore();
-  if (projectTree) {
-    store.set(projectTreeAtom, projectTree);
-  }
+  const queryClient = createStudioQueryClient();
+  queryClient.setQueryData(
+    queryKeys.projectTree(overrides.activeFile ?? null),
+    projectTree,
+  );
   const ctx: StudioContextValue = {
     status: 'stopped',
+    activeFile: null,
     evaluateCurrent: vi.fn().mockResolvedValue(undefined),
     handlePause: vi.fn(),
     handleResume: vi.fn().mockResolvedValue(undefined),
@@ -83,11 +88,13 @@ function renderTimeline(
     ctx,
     store,
     ...render(
-      <Provider store={store}>
-        <StudioContext value={ctx}>
-          <TimelineVisualizer />
-        </StudioContext>
-      </Provider>,
+      <QueryClientProvider client={queryClient}>
+        <Provider store={store}>
+          <StudioContext value={ctx}>
+            <TimelineVisualizer />
+          </StudioContext>
+        </Provider>
+      </QueryClientProvider>,
     ),
   };
 }
@@ -201,10 +208,16 @@ describe('TimelineVisualizer', () => {
     ).not.toBeInTheDocument();
 
     await user.click(kickBtn);
-    expect(store.get(selectedSampleAtom)).toEqual(projectKick);
+    expect(store.get(selectedSampleKeyAtom)).toEqual({
+      scope: projectKick.scope,
+      id: projectKick.id,
+    });
 
     await user.click(clapBtn);
-    expect(store.get(selectedSampleAtom)).toEqual(sharedClap);
+    expect(store.get(selectedSampleKeyAtom)).toEqual({
+      scope: sharedClap.scope,
+      id: sharedClap.id,
+    });
   });
 
   it('toggles per-lane Mute, Solo, and Reset in the track column and updates audio audibility', async () => {

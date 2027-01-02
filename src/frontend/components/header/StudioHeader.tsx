@@ -3,7 +3,7 @@
  * one-click microphone sample recording, and a unified transport button.
  */
 
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useSetAtom } from 'jotai';
 import {
   AlertCircle,
   AppWindow,
@@ -24,11 +24,8 @@ import type {
   SampleScope,
   SaveSampleResponse,
 } from '../../../@common/protocol';
-import {
-  gitPanelOpenAtom,
-  projectGitStatusAtom,
-  vimModeAtom,
-} from '../../@common/atoms';
+import { gitPanelOpenAtom, vimModeAtom } from '../../@common/atoms';
+import { useProjectGitStatusQuery } from '../../@common/queries';
 import { useStudio } from '../../studio-engine/StudioContext';
 import { commitPromptRequestAtom } from '../@common/atoms';
 import { useAudioRecorder } from './useAudioRecorder';
@@ -95,7 +92,7 @@ export function StudioHeader() {
   const [recordError, setRecordError] = useState<string | null>(null);
   const [vimMode, setVimMode] = useAtom(vimModeAtom);
   const [gitPanelOpen, setGitPanelOpen] = useAtom(gitPanelOpenAtom);
-  const gitStatus = useAtomValue(projectGitStatusAtom);
+  const { data: gitStatus = null } = useProjectGitStatusQuery(activeFile);
   const setCommitPromptRequest = useSetAtom(commitPromptRequestAtom);
 
   const isPlaying = status === 'playing';

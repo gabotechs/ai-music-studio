@@ -4,7 +4,7 @@
  * dedicated Sample Editor.
  */
 
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 import {
   AudioWaveform,
@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import {
   type CSSProperties,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -25,18 +24,13 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { SampleInfo } from '../../../@common/protocol';
-import {
-  gitRevisionAtom,
-  projectTreeAtom,
-  samplesRevisionAtom,
-  selectedSampleAtom,
-} from '../../@common/atoms';
+import { selectedSampleKeyAtom } from '../../@common/atoms';
+import { useProjectTreeQuery } from '../../@common/queries';
 import { useStudio } from '../../studio-engine/StudioContext';
 import {
   getTimelineSnapshot,
   subscribeTimeline,
 } from '../../studio-engine/timelineStore';
-import { fetchProjectTree } from '../@common/api';
 import { ProjectSelector } from './ProjectSelector';
 
 const DEFAULT_SIDEBAR_WIDTH = 256;
@@ -148,15 +142,13 @@ function SampleRow({
 
 /** Renders the resizable left project explorer pane. */
 export function ProjectSidebar() {
-  const { activeFile, dirty, localSamples, handleOpenFile } = useStudio();
-  const samplesRevision = useAtomValue(samplesRevisionAtom);
-  const gitRevision = useAtomValue(gitRevisionAtom);
+  const { activeFile, dirty, handleOpenFile } = useStudio();
   const timeline = useSyncExternalStore(subscribeTimeline, getTimelineSnapshot);
-  const [tree, setTree] = useAtom(projectTreeAtom);
+  const { data: tree = null, refetch } = useProjectTreeQuery(activeFile);
   const [playingKey, setPlayingKey] = useState<string | null>(null);
   const [sharedExpanded, setSharedExpanded] = useState(false);
   const [width, setWidth] = useAtom(sidebarWidthAtom);
-  const [selectedSample, setSelectedSample] = useAtom(selectedSampleAtom);
+  const [selectedSample, setSelectedSample] = useAtom(selectedSampleKeyAtom);
   const [isResizing, setIsResizing] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -172,16 +164,6 @@ export function ProjectSidebar() {
     () => new Set((tree?.projectSamples ?? []).map((s) => s.id)),
     [tree?.projectSamples],
   );
-
-  const reloadTree = useCallback(async () => {
-    const data = await fetchProjectTree();
-    if (data) setTree(data);
-  }, [setTree]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reload project tree when active file, samples, or git state change
-  useEffect(() => {
-    void reloadTree();
-  }, [activeFile, localSamples, samplesRevision, gitRevision, reloadTree]);
 
   useEffect(() => {
     return () => {
@@ -246,7 +228,7 @@ export function ProjectSidebar() {
           <ProjectSelector activeProject={tree?.projectName ?? null} />
           <button
             type="button"
-            onClick={() => void reloadTree()}
+            onClick={() => void refetch()}
             title="Refresh project files & samples"
             className="shrink-0 rounded p-1 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
           >
@@ -328,7 +310,9 @@ export function ProjectSidebar() {
                 }
                 laneColor={laneColorByName.get(sample.id)}
                 onTogglePlay={handleTogglePlay}
-                onSelect={setSelectedSample}
+                onSelect={(s) =>
+                  setSelectedSample({ scope: s.scope, id: s.id })
+                }
               />
             ))
           ) : (

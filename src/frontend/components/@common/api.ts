@@ -1,5 +1,5 @@
 /**
- * Shared HTTP client helpers used across multiple React UI panels.
+ * Shared HTTP mutation helpers used across multiple React UI panels.
  */
 import type {
   ErrorResponse,
@@ -7,44 +7,7 @@ import type {
   GitCommitResponse,
   GitRestoreFilesRequest,
   GitRestoreFilesResponse,
-  ProjectGitHistoryResponse,
-  ProjectTreeResponse,
 } from '../../../@common/protocol';
-
-/** Fetches the active project's tracks and samples (with `.yaml` metadata) from `GET /project`. */
-export async function fetchProjectTree(): Promise<ProjectTreeResponse | null> {
-  try {
-    const res = await fetch('/project', { cache: 'no-store' });
-    if (!res.ok) return null;
-    return (await res.json()) as ProjectTreeResponse;
-  } catch {
-    return null;
-  }
-}
-
-/** Fetches Git status and commit history for the active project (optionally filtered by paths). */
-export async function fetchProjectGitHistory(opts?: {
-  paths?: string[];
-  limit?: number;
-}): Promise<ProjectGitHistoryResponse | null> {
-  try {
-    const params = new URLSearchParams();
-    for (const p of opts?.paths ?? []) {
-      params.append('path', p);
-    }
-    if (opts?.limit) {
-      params.set('limit', String(opts.limit));
-    }
-    const qs = params.toString();
-    const res = await fetch(`/git/history${qs ? `?${qs}` : ''}`, {
-      cache: 'no-store',
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as ProjectGitHistoryResponse;
-  } catch {
-    return null;
-  }
-}
 
 /** Stages and commits changes (or amends HEAD) in the active project via `POST /git/commit`. */
 export async function commitProjectChanges(
