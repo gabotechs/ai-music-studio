@@ -292,4 +292,54 @@ describe('createStudioServer routing', () => {
       await fs.rm(tmpHome, { recursive: true, force: true });
     }
   });
+
+  it('notifies and closes the previous SSE client with a replaced event when a second tab connects', async () => {
+    const tmpHome = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'ai-music-studio-server-test-'),
+    );
+    const server = createStudioServer({ studioHomeDir: tmpHome });
+    try {
+      const firstRes = await server.app.request('/events');
+      assert.equal(firstRes.status, 200);
+      const firstReader = firstRes.body?.getReader();
+      assert.ok(firstReader);
+      const decoder = new TextDecoder();
+
+      const firstChunk = await firstReader.read();
+      assert.equal(firstChunk.done, false);
+      assert.match(decoder.decode(firstChunk.value), /event: connected/);
+
+      const secondAbort = new AbortController();
+      const secondRes = await server.app.request('/events', {
+        signal: secondAbort.signal,
+      });
+      assert.equal(secondRes.status, 200);
+      const secondReader = secondRes.body?.getReader();
+      assert.ok(secondReader);
+
+      const secondChunk = await secondReader.read();
+      assert.equal(secondChunk.done, false);
+      assert.match(decoder.decode(secondChunk.value), /event: connected/);
+
+      // Drain the first client stream — it must receive `replaced` and close
+      let firstRemaining = '';
+      while (true) {
+        const next = await firstReader.read();
+        if (next.done) break;
+        firstRemaining += decoder.decode(next.value, { stream: true });
+      }
+      assert.match(firstRemaining, /event: replaced/);
+
+      // Server remains connected to the second client
+      const statusRes = await server.app.request('/status');
+      const status = (await statusRes.json()) as { connected: boolean };
+      assert.equal(status.connected, true);
+
+      secondAbort.abort();
+      await secondReader.cancel();
+    } finally {
+      await server.close();
+      await fs.rm(tmpHome, { recursive: true, force: true });
+    }
+  });
 });

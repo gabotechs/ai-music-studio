@@ -6,6 +6,7 @@
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import {
   AlertCircle,
+  AppWindow,
   Disc3,
   GitBranch,
   GitCommitHorizontal,
@@ -13,6 +14,7 @@ import {
   Mic,
   Play,
   Save,
+  ServerOff,
   Square,
   VolumeX,
 } from 'lucide-react';
@@ -77,6 +79,7 @@ function nextRecordingName(existingSamples: string[]): string {
 export function StudioHeader() {
   const {
     status,
+    serverConnection,
     audioState,
     activeFile,
     localSamples,
@@ -97,6 +100,9 @@ export function StudioHeader() {
 
   const isPlaying = status === 'playing';
   const isInitializing = status === 'initializing';
+  const isServerOffline =
+    serverConnection === 'disconnected' || serverConnection === 'reconnecting';
+  const isReplacedTab = serverConnection === 'replaced';
   const hasProjectGit = gitStatus !== null;
   const hasUncommittedChanges = dirty || Boolean(gitStatus?.hasChanges);
   const changeCount = gitStatus?.changes.length ?? 0;
@@ -149,6 +155,24 @@ export function StudioHeader() {
         <span className="text-[13px] font-semibold tracking-tight text-zinc-100">
           AI Music Studio
         </span>
+        {isServerOffline && (
+          <span
+            role="status"
+            className="inline-flex h-5 items-center gap-1 rounded-full bg-rose-500/15 px-2 text-xs font-medium text-rose-300 ring-1 ring-rose-500/30"
+          >
+            <ServerOff className="h-3 w-3" />
+            Server offline
+          </span>
+        )}
+        {isReplacedTab && (
+          <span
+            role="status"
+            className="inline-flex h-5 items-center gap-1 rounded-full bg-amber-500/15 px-2 text-xs font-medium text-amber-300 ring-1 ring-amber-500/30"
+          >
+            <AppWindow className="h-3 w-3" />
+            Inactive tab
+          </span>
+        )}
         {status === 'error' && (
           <span
             role="status"

@@ -169,6 +169,7 @@ check:
             - track-editor
             - timeline
             - sample-editor
+            - server-disconnected-overlay
             - git-panel
             - sidebar
             - header
@@ -185,6 +186,11 @@ check:
             sample-editor:
               description: Sample editor panel, waveform viewer, metadata form, version timeline, and audition strip
               in: src/frontend/components/sample-editor/**
+              mayDependOn:
+                - studio-engine
+            server-disconnected-overlay:
+              description: Blocking overlay shown when the local studio server SSE connection is lost
+              in: src/frontend/components/ServerDisconnectedOverlay.tsx
               mayDependOn:
                 - studio-engine
             git-panel:

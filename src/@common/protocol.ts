@@ -37,7 +37,12 @@ export interface RenderAudioMetrics {
 
 /** Name of a Server-Sent Event pushed from the server to the browser on `GET /events`. */
 export type StudioEventName =
-  'connected' | 'play' | 'stop' | 'samples-changed' | 'git-changed';
+  | 'connected'
+  | 'replaced'
+  | 'play'
+  | 'stop'
+  | 'samples-changed'
+  | 'git-changed';
 
 /** SSE payload for the `play` event (Server -> Browser). */
 export interface PlayCommand {

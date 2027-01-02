@@ -6,11 +6,15 @@ import {
   StudioContext,
   type StudioContextValue,
 } from '../../studio-engine/StudioContext';
-import type { StudioEngineStatus } from '../../studio-engine/useStudioEngine';
+import type {
+  ServerConnectionState,
+  StudioEngineStatus,
+} from '../../studio-engine/useStudioEngine';
 import { StudioHeader } from './StudioHeader';
 
 interface RenderHeaderOptions {
   status?: StudioEngineStatus;
+  serverConnection?: ServerConnectionState;
   audioState?: string;
   dirty?: boolean;
   evaluateCurrent?: () => Promise<void>;
@@ -30,6 +34,7 @@ function renderHeader(options: RenderHeaderOptions = {}) {
 
   const ctx = {
     status: options.status ?? 'ready',
+    serverConnection: options.serverConnection ?? 'connected',
     audioState: options.audioState ?? 'running',
     activeFile: '/projects/demo/track.strudel',
     localSamples: [],
@@ -150,5 +155,21 @@ describe('StudioHeader', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Error');
     await user.click(screen.getByRole('button', { name: /play track/i }));
     expect(evaluateCurrent).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows connection status badges when disconnected or replaced', () => {
+    const { unmount } = renderHeader({ serverConnection: 'connected' });
+    expect(screen.queryByText(/server offline/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/inactive tab/i)).not.toBeInTheDocument();
+    unmount();
+
+    const { unmount: unmountOffline } = renderHeader({
+      serverConnection: 'disconnected',
+    });
+    expect(screen.getByText(/server offline/i)).toBeInTheDocument();
+    unmountOffline();
+
+    renderHeader({ serverConnection: 'replaced' });
+    expect(screen.getByText(/inactive tab/i)).toBeInTheDocument();
   });
 });

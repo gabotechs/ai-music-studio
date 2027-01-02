@@ -4,7 +4,13 @@
  * to server-sent events (`/events`), and exposes transport & evaluation actions.
  */
 import { useSetAtom } from 'jotai';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type {
   EngineAck,
   FileResponse,
@@ -28,13 +34,19 @@ import {
   validatePatch,
 } from './strudel';
 
-/** Sends an engine acknowledgement to `POST /ack`. */
+const RECONNECT_DELAY_MS = 2000;
+
+/** Sends an engine acknowledgement to `POST /ack`, ignoring transient network failures. */
 async function sendAck(payload: EngineAck): Promise<void> {
-  await fetch('/ack', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  try {
+    await fetch('/ack', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Ignore transient network errors when the studio server is unreachable.
+  }
 }
 
 /** Fetches a `.strudel` file from `GET /file?path=...`, or returns `null` if unavailable. */
@@ -60,12 +72,17 @@ async function saveTrackFile(body: SaveRequest): Promise<void> {
 export type StudioEngineStatus =
   'initializing' | 'ready' | 'playing' | 'stopped' | 'error';
 
+export type ServerConnectionState =
+  'connecting' | 'connected' | 'disconnected' | 'reconnecting' | 'replaced';
+
 export interface StudioEngineState {
   status: StudioEngineStatus;
+  serverConnection: ServerConnectionState;
   audioState: string;
   activeFile: string | null;
   localSamples: string[];
   dirty: boolean;
+  handleReconnectServer: () => void;
   handleUnlock: () => Promise<void>;
   handleSave: (code: string) => Promise<void>;
   handleEvaluate: (code: string) => Promise<void>;
@@ -86,6 +103,8 @@ export function useStudioEngine(
   editorRef: RefObject<TrackEditorHandle | null>,
 ): StudioEngineState {
   const [status, setStatus] = useState<StudioEngineStatus>('initializing');
+  const [serverConnection, setServerConnection] =
+    useState<ServerConnectionState>('connecting');
   const [audioState, setAudioState] = useState('uninitialized');
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [localSamples, setLocalSamples] = useState<string[]>([]);
@@ -95,6 +114,13 @@ export function useStudioEngine(
 
   const savedCodeRef = useRef('');
   const activeFileRef = useRef<string | null>(null);
+  const statusRef = useRef<StudioEngineStatus>('initializing');
+  statusRef.current = status;
+  const localSamplesRef = useRef<string[]>([]);
+  localSamplesRef.current = localSamples;
+  const connectEventsRef = useRef<((isManualRetry: boolean) => void) | null>(
+    null,
+  );
 
   useEffect(() => {
     setActiveAudioFile(activeFile);
@@ -102,47 +128,122 @@ export function useStudioEngine(
 
   useEffect(() => {
     let events: EventSource | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let needsResync = false;
     let cancelled = false;
 
-    async function start() {
-      const boot = await bootStrudel();
-      if (cancelled) return;
+    const initialFile = new URLSearchParams(window.location.search).get('file');
 
-      setAudioState(boot.audioState);
-      setLocalSamples(boot.localSamples);
-      setStatus('ready');
-
-      const initialFile = new URLSearchParams(window.location.search).get(
-        'file',
-      );
-      if (initialFile) {
-        const data = await fetchTrackFile(initialFile);
-        if (data && !cancelled) {
-          activeFileRef.current = data.file;
-          setActiveFile(data.file);
-          savedCodeRef.current = data.code;
-          editorRef.current?.setValue(data.code, { clearHistory: true });
-          setDirty(false);
-          try {
-            await validatePatch(data.code);
-            editorRef.current?.setError(null);
-          } catch (err) {
-            editorRef.current?.setError(err);
-          }
+    async function loadInitialFileIfNeeded() {
+      if (!initialFile || activeFileRef.current) return;
+      const data = await fetchTrackFile(initialFile);
+      if (data && !cancelled && !activeFileRef.current) {
+        activeFileRef.current = data.file;
+        setActiveFile(data.file);
+        savedCodeRef.current = data.code;
+        editorRef.current?.setValue(data.code, { clearHistory: true });
+        setDirty(false);
+        try {
+          await validatePatch(data.code);
+          editorRef.current?.setError(null);
+        } catch (err) {
+          editorRef.current?.setError(err);
         }
       }
+    }
 
-      await sendAck({
-        id: 'hello',
-        ok: true,
-        audioState: boot.audioState,
-        playing: false,
-        localSamples: boot.localSamples,
+    function clearReconnectTimer() {
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    }
+
+    function connectEvents(isManualRetry = false) {
+      if (cancelled) return;
+      clearReconnectTimer();
+      events?.close();
+      if (isManualRetry) {
+        setServerConnection('reconnecting');
+      }
+
+      const source = new EventSource('/events');
+      events = source;
+      let didMarkConnected = false;
+      let superseded = false;
+
+      const handleConnected = () => {
+        if (cancelled || events !== source || didMarkConnected || superseded) {
+          return;
+        }
+        didMarkConnected = true;
+        clearReconnectTimer();
+        setServerConnection('connected');
+
+        const shouldResync = needsResync;
+        needsResync = false;
+
+        void (async () => {
+          if (shouldResync || (initialFile && !activeFileRef.current)) {
+            await loadInitialFileIfNeeded();
+          }
+          let samples = localSamplesRef.current;
+          if (shouldResync) {
+            samples = await refreshLocalSamples();
+            if (!cancelled) {
+              setLocalSamples(samples);
+              setSamplesRevision((n) => n + 1);
+              setGitRevision((n) => n + 1);
+            }
+          }
+          if (cancelled) return;
+          await sendAck({
+            id: 'hello',
+            ok: true,
+            audioState: getAudioState(),
+            playing: statusRef.current === 'playing',
+            activeFile: activeFileRef.current,
+            localSamples: samples,
+          });
+        })();
+      };
+
+      source.addEventListener('open', handleConnected);
+      source.addEventListener('connected', handleConnected);
+
+      source.addEventListener('replaced', () => {
+        if (cancelled || events !== source) return;
+        superseded = true;
+        didMarkConnected = false;
+        needsResync = true;
+        clearReconnectTimer();
+        source.close();
+        if (statusRef.current === 'playing') {
+          const state = stopPlayback();
+          setAudioState(state);
+          setStatus('stopped');
+        }
+        setServerConnection('replaced');
       });
 
-      events = new EventSource('/events');
+      source.addEventListener('error', () => {
+        if (cancelled || events !== source || superseded) return;
+        didMarkConnected = false;
+        needsResync = true;
+        setServerConnection('disconnected');
 
-      events.addEventListener('play', async (ev) => {
+        // When a proxy or server returns a non-200 HTTP response (e.g. 500/502),
+        // EventSource transitions to CLOSED and stops retrying on its own.
+        if (source.readyState === EventSource.CLOSED) {
+          source.close();
+          clearReconnectTimer();
+          reconnectTimer = setTimeout(() => {
+            connectEvents(false);
+          }, RECONNECT_DELAY_MS);
+        }
+      });
+
+      source.addEventListener('play', async (ev) => {
         const { id, code, file } = JSON.parse(ev.data) as PlayCommand;
         editorRef.current?.setError(null);
         const nextFile = file || '(inline)';
@@ -199,7 +300,7 @@ export function useStudioEngine(
         }
       });
 
-      events.addEventListener('stop', async (ev) => {
+      source.addEventListener('stop', async (ev) => {
         const { id } = JSON.parse(ev.data) as StopCommand;
         try {
           const state = stopPlayback();
@@ -218,7 +319,7 @@ export function useStudioEngine(
         }
       });
 
-      events.addEventListener('samples-changed', async () => {
+      source.addEventListener('samples-changed', async () => {
         try {
           const samples = await refreshLocalSamples();
           setLocalSamples(samples);
@@ -228,9 +329,25 @@ export function useStudioEngine(
         }
       });
 
-      events.addEventListener('git-changed', () => {
+      source.addEventListener('git-changed', () => {
         setGitRevision((n) => n + 1);
       });
+    }
+
+    connectEventsRef.current = connectEvents;
+
+    async function start() {
+      const boot = await bootStrudel();
+      if (cancelled) return;
+
+      setAudioState(boot.audioState);
+      setLocalSamples(boot.localSamples);
+      setStatus('ready');
+
+      await loadInitialFileIfNeeded();
+      if (cancelled) return;
+
+      connectEvents(false);
     }
 
     start().catch(() => {
@@ -239,9 +356,15 @@ export function useStudioEngine(
 
     return () => {
       cancelled = true;
+      connectEventsRef.current = null;
+      clearReconnectTimer();
       events?.close();
     };
   }, [editorRef, setGitRevision, setSamplesRevision]);
+
+  const handleReconnectServer = useCallback(() => {
+    connectEventsRef.current?.(true);
+  }, []);
 
   async function handleUnlock() {
     const state = await ensureAudio();
@@ -485,10 +608,12 @@ export function useStudioEngine(
 
   return {
     status,
+    serverConnection,
     audioState,
     activeFile,
     localSamples,
     dirty,
+    handleReconnectServer,
     handleUnlock,
     handleSave,
     handleEvaluate,
