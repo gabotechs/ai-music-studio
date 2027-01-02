@@ -4,6 +4,7 @@
  * `@strudel/transpiler` — zero headless Chrome required.
  */
 import fs from 'node:fs/promises';
+import module from 'node:module';
 import path from 'node:path';
 import type { Command } from 'commander';
 import { laneNameForValue } from '../../@common/lane.ts';
@@ -82,8 +83,43 @@ async function withQuietConsole<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+let kabelsalatHookRegistered = false;
+
+/**
+ * `@kabelsalat/web@0.4.1` (imported by `@strudel/core@1.2.6`) ships `"type": "module"`
+ * with `"main": "dist/index.js"` (a UMD bundle) and no `"exports"` map, so Node's
+ * ESM loader fails to find named exports like `SalatRepl`. Redirect bare imports
+ * to its ESM entrypoint `dist/index.mjs`.
+ */
+function ensureKabelsalatEsmResolution() {
+  if (kabelsalatHookRegistered) return;
+  kabelsalatHookRegistered = true;
+  if (typeof module.registerHooks === 'function') {
+    module.registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier === '@kabelsalat/web') {
+          return nextResolve('@kabelsalat/web/dist/index.mjs', context);
+        }
+        return nextResolve(specifier, context);
+      },
+    });
+  } else if (typeof module.register === 'function') {
+    module.register(
+      `data:text/javascript,${encodeURIComponent(
+        `export function resolve(specifier, context, nextResolve) {
+          if (specifier === '@kabelsalat/web') {
+            return nextResolve('@kabelsalat/web/dist/index.mjs', context);
+          }
+          return nextResolve(specifier, context);
+        }`,
+      )}`,
+    );
+  }
+}
+
 function loadNodeStrudel() {
   if (!strudelReadyPromise) {
+    ensureKabelsalatEsmResolution();
     strudelReadyPromise = withQuietConsole(async () => {
       const [core, mini, tonal, transpilerMod] = await Promise.all([
         import('@strudel/core'),
