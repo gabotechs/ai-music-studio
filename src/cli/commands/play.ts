@@ -20,8 +20,8 @@ async function waitForConnection(timeoutMs = 15000): Promise<StudioStatus> {
   throw new Error('Timed out waiting for browser engine to connect.');
 }
 
-async function cmdPlay(file: string): Promise<void> {
-  const absPath = await resolveTrackPath(file);
+export async function launchStudio(file?: string): Promise<void> {
+  const absPath = file ? await resolveTrackPath(file) : null;
   const chromePath = getChromePath();
   const profileDir = path.join(os.tmpdir(), 'ai-music-studio-chrome-profile');
   let chrome: ReturnType<typeof spawn> | null = null;
@@ -47,6 +47,10 @@ async function cmdPlay(file: string): Promise<void> {
   await studio.start();
   console.log(`AI Music Studio listening on ${BASE_URL}`);
 
+  const appUrl = absPath
+    ? `${BASE_URL}/?file=${encodeURIComponent(absPath)}`
+    : `${BASE_URL}/`;
+
   chrome = spawn(
     chromePath,
     [
@@ -54,7 +58,7 @@ async function cmdPlay(file: string): Promise<void> {
       '--autoplay-policy=no-user-gesture-required',
       '--no-first-run',
       '--no-default-browser-check',
-      `--app=${BASE_URL}/?file=${encodeURIComponent(absPath)}`,
+      `--app=${appUrl}`,
       '--window-size=860,600',
     ],
     { stdio: 'ignore' },
@@ -65,10 +69,16 @@ async function cmdPlay(file: string): Promise<void> {
 
   const status = await waitForConnection();
   console.log(`Engine connected (audioState=${status.audioState})`);
-  console.log(`Loaded ${absPath} (press Play in the studio to start playback)`);
-  console.log(
-    `Watching ${absPath} for changes... (Ctrl+C or close window to stop)`,
-  );
+  if (absPath) {
+    console.log(
+      `Loaded ${absPath} (press Play in the studio to start playback)`,
+    );
+    console.log(
+      `Watching ${absPath} for changes... (Ctrl+C or close window to stop)`,
+    );
+  } else {
+    console.log('Studio ready (Ctrl+C or close window to stop)');
+  }
 }
 
 export function registerPlayCommand(program: Command): void {
@@ -76,6 +86,6 @@ export function registerPlayCommand(program: Command): void {
     .command('play <path>')
     .description('Start the studio (1:1 server + browser) and load a track')
     .action(async (file: string) => {
-      await cmdPlay(file);
+      await launchStudio(file);
     });
 }

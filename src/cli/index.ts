@@ -7,7 +7,7 @@ import { Command } from 'commander';
 import { registerCheckCommand } from './commands/check.ts';
 import { registerMidiCommand } from './commands/midi.ts';
 import { registerNewCommand } from './commands/new.ts';
-import { registerPlayCommand } from './commands/play.ts';
+import { launchStudio, registerPlayCommand } from './commands/play.ts';
 import { registerRenderCommand } from './commands/render.ts';
 import { registerSampleCommand } from './commands/sample.ts';
 import { registerStatusCommand } from './commands/status.ts';
@@ -23,7 +23,10 @@ const program = new Command();
 program
   .name('ai-music-studio')
   .description('CLI for AI Music Studio playback, projects, and local samples')
-  .version(version);
+  .version(version)
+  .action(async () => {
+    await launchStudio();
+  });
 
 registerNewCommand(program);
 registerPlayCommand(program);
