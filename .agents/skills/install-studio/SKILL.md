@@ -1,12 +1,12 @@
 ---
-
 name: install-studio
 description: Install and bootstrap AI Music Studio on the user's machine. Use when the user asks to install, set up, or get started with AI Music Studio, or when the `ai-music-studio` CLI is not yet installed.
 ---
 
 # Install AI Music Studio
 
-Guide the user through installing and launching **AI Music Studio** (`ai-music-studio`).
+Guide the user through installing and launching **AI Music Studio**
+(`ai-music-studio`).
 
 ## 1. Check prerequisites
 
@@ -16,8 +16,10 @@ Guide the user through installing and launching **AI Music Studio** (`ai-music-s
    node --version && npm --version
    ```
 
-   If Node.js is missing or older than v20, guide the user to install Node.js 20+ (e.g. via `nvm`, `fnm`, Homebrew, or https://nodejs.org/).
-2. Verify **Google Chrome** or **Chromium** is available on the machine (used to launch the dedicated autoplay-enabled studio window).
+   If Node.js is missing or older than v20, guide the user to install Node.js
+   20+ (e.g. via `nvm`, `fnm`, Homebrew, or https://nodejs.org/).
+2. Verify **Google Chrome** or **Chromium** is available on the machine (used to
+   launch the dedicated autoplay-enabled studio window).
 
 ## 2. Install the CLI
 
@@ -57,4 +59,7 @@ ai-music-studio --help
    ai-music-studio status
    ```
 
-Projects and user samples are stored in `~/.ai-music-studio/` (or `%APPDATA%\ai-music-studio` on Windows). Once `ai-music-studio play` is running, you can edit the project's `track.strudel` file directly and the studio will live-update the playing loop.
+Projects and user samples are stored in `~/.ai-music-studio/` (or
+`%APPDATA%\ai-music-studio` on Windows). Once `ai-music-studio play` is running,
+you can edit the project's `track.strudel` file directly and the studio will
+live-update the playing loop.
