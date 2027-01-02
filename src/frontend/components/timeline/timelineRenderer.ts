@@ -270,7 +270,8 @@ export function drawStaticTimelineLayer({
       ctx.fillRect(0, y, plotW, laneH);
     }
     if (idx > 0) {
-      ctx.strokeStyle = '#1f1f23';
+      const isGroupBoundary = lanes[idx].group !== lanes[idx - 1].group;
+      ctx.strokeStyle = isGroupBoundary ? '#3f3f46' : '#1f1f23';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, Math.round(y) + 0.5);

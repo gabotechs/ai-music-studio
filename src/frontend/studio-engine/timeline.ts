@@ -3,7 +3,12 @@
  * length detection used by `timelineStore`.
  */
 import type { StrudelHap } from '@strudel/web';
-import { laneNameForValue } from '../../@common/lane';
+import {
+  laneNameForValue,
+  type StemGroup,
+  stemGroupForValue,
+  stemGroupRank,
+} from '../../@common/lane';
 
 export interface TimelineSourceLocation {
   start: number;
@@ -15,6 +20,7 @@ export interface TimelineEvent {
   end: number;
   lane: string;
   label: string;
+  group?: StemGroup;
   color?: string;
   locations?: TimelineSourceLocation[];
 }
@@ -22,6 +28,7 @@ export interface TimelineEvent {
 export interface TimelineLane {
   name: string;
   color: string;
+  group?: StemGroup;
 }
 
 const LANE_PALETTE = [
@@ -80,6 +87,7 @@ export function extractTimelineEvents(
         : {};
     const lane = laneNameForValue(value);
     const label = labelForValue(value, lane);
+    const group = stemGroupForValue(value);
     const color =
       typeof value.color === 'string' && value.color.trim()
         ? value.color.trim()
@@ -102,6 +110,7 @@ export function extractTimelineEvents(
       end,
       lane,
       label,
+      ...(group ? { group } : {}),
       color,
       ...(locations.length > 0 ? { locations } : {}),
     });
@@ -109,21 +118,48 @@ export function extractTimelineEvents(
   return events;
 }
 
-/** Returns a deterministic list of lanes with assigned colors in order of first appearance. */
+/**
+ * Returns a deterministic list of lanes with assigned colors, ordered by
+ * canonical DAW stem group (`drums → perc → bass → … → vocals → untagged`)
+ * while preserving order of first appearance within each group.
+ */
 export function groupTimelineLanes(
   events: readonly TimelineEvent[],
 ): TimelineLane[] {
-  const seen = new Map<string, TimelineLane>();
+  const seen = new Map<
+    string,
+    {
+      name: string;
+      group?: StemGroup;
+      explicitColor?: string;
+      firstSeenIdx: number;
+    }
+  >();
   for (const ev of events) {
-    if (!seen.has(ev.lane)) {
-      const idx = seen.size;
+    const existing = seen.get(ev.lane);
+    if (!existing) {
       seen.set(ev.lane, {
         name: ev.lane,
-        color: ev.color ?? LANE_PALETTE[idx % LANE_PALETTE.length],
+        ...(ev.group ? { group: ev.group } : {}),
+        ...(ev.color ? { explicitColor: ev.color } : {}),
+        firstSeenIdx: seen.size,
       });
+    } else if (!existing.group && ev.group) {
+      existing.group = ev.group;
     }
   }
-  return Array.from(seen.values());
+
+  return Array.from(seen.values())
+    .sort((a, b) => {
+      const rankDiff = stemGroupRank(a.group) - stemGroupRank(b.group);
+      return rankDiff !== 0 ? rankDiff : a.firstSeenIdx - b.firstSeenIdx;
+    })
+    .map((entry, sortedIdx) => ({
+      name: entry.name,
+      color:
+        entry.explicitColor ?? LANE_PALETTE[sortedIdx % LANE_PALETTE.length],
+      ...(entry.group ? { group: entry.group } : {}),
+    }));
 }
 
 const MAX_DETECT_CYCLES = 128;
