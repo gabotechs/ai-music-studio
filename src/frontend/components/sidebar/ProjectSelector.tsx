@@ -34,6 +34,7 @@ import type {
   RenameProjectResponse,
 } from '../../../@common/protocol';
 import { useStudio } from '../../studio-engine/StudioContext';
+import { ConfirmDialog } from '../@common/ConfirmDialog';
 
 /** Fetches all song projects under `projects/` from `GET /projects`. */
 async function fetchProjects(): Promise<ProjectsListResponse | null> {
@@ -180,20 +181,6 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (!projectToDelete) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !deleting) {
-        setProjectToDelete(null);
-        setDeleteError(null);
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [projectToDelete, deleting]);
 
   useEffect(() => {
     if (!open || projectToDelete) return;
@@ -599,68 +586,25 @@ export function ProjectSelector({ activeProject }: ProjectSelectorProps) {
       )}
 
       {projectToDelete && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-project-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !deleting) {
-              setProjectToDelete(null);
-              setDeleteError(null);
-            }
+        <ConfirmDialog
+          title="Delete project?"
+          error={deleteError}
+          confirmLabel={deleting ? 'Deleting...' : 'Delete'}
+          confirmIcon={<Trash2 className="h-3.5 w-3.5" />}
+          busy={deleting}
+          onCancel={() => {
+            setProjectToDelete(null);
+            setDeleteError(null);
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && !deleting) {
-              setProjectToDelete(null);
-              setDeleteError(null);
-            }
-          }}
+          onConfirm={() => void handleConfirmDelete()}
         >
-          <div className="w-full max-w-sm rounded-lg border border-zinc-800 bg-zinc-900 p-5 shadow-xl">
-            <h3
-              id="delete-project-title"
-              className="text-sm font-semibold text-zinc-100"
-            >
-              Delete project?
-            </h3>
-            <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-              Are you sure you want to delete{' '}
-              <span className="font-medium text-zinc-200">
-                {projectToDelete.name}
-              </span>
-              ? This permanently removes all tracks, notes, and project samples
-              inside it.
-            </p>
-            {deleteError && (
-              <div className="mt-3 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-                {deleteError}
-              </div>
-            )}
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => {
-                  setProjectToDelete(null);
-                  setDeleteError(null);
-                }}
-                className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => void handleConfirmDelete()}
-                className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-40"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                {deleting ? 'Deleting...' : 'Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
+          Are you sure you want to delete{' '}
+          <span className="font-medium text-zinc-200">
+            {projectToDelete.name}
+          </span>
+          ? This permanently removes all tracks, notes, and project samples
+          inside it.
+        </ConfirmDialog>
       )}
     </div>
   );

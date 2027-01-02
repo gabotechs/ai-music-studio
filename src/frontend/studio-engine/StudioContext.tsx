@@ -6,14 +6,16 @@ import {
   createContext,
   type ReactNode,
   type RefObject,
+  useCallback,
   useContext,
+  useMemo,
   useRef,
 } from 'react';
 import type { TrackEditorHandle } from '../@common/types';
 import { type StudioEngineState, useStudioEngine } from './useStudioEngine';
 
 export interface StudioContextValue extends StudioEngineState {
-  /** Imperative ref to the active CodeMirror track editor. */
+  /** Imperative ref to the active Monaco track editor. */
   editorRef: RefObject<TrackEditorHandle | null>;
   /** Saves the current contents of the track editor without starting playback. */
   saveCurrent: () => Promise<void>;
@@ -28,18 +30,21 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   const editorRef = useRef<TrackEditorHandle | null>(null);
   const engine = useStudioEngine(editorRef);
 
-  const saveCurrent = () =>
-    engine.handleSave(editorRef.current?.getValue() ?? '');
-  const evaluateCurrent = () =>
-    engine.handleEvaluate(editorRef.current?.getValue() ?? '');
-
-  return (
-    <StudioContext
-      value={{ ...engine, editorRef, saveCurrent, evaluateCurrent }}
-    >
-      {children}
-    </StudioContext>
+  const saveCurrent = useCallback(
+    () => engine.handleSave(editorRef.current?.getValue() ?? ''),
+    [engine.handleSave],
   );
+  const evaluateCurrent = useCallback(
+    () => engine.handleEvaluate(editorRef.current?.getValue() ?? ''),
+    [engine.handleEvaluate],
+  );
+
+  const value = useMemo(
+    () => ({ ...engine, editorRef, saveCurrent, evaluateCurrent }),
+    [engine, saveCurrent, evaluateCurrent],
+  );
+
+  return <StudioContext value={value}>{children}</StudioContext>;
 }
 
 /** Reads the studio engine context; must be called inside `<StudioProvider>`. */
