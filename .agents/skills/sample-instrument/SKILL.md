@@ -1,6 +1,8 @@
 ---
 name: sample-instrument
 description: Turn a single one-shot WAV into a pitch-calibrated, playable MIDI-style Strudel instrument. Use when extracting a pitched note from reference audio, measuring its frequency with FFT, and calibrating its root pitch to C2 for Strudel's superdough sampler.
+metadata:
+  internal: false
 ---
 
 # Sample Instrument

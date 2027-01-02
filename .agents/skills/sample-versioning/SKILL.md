@@ -1,6 +1,8 @@
 ---
 name: sample-versioning
 description: Manage Git-backed song projects (both .strudel tracks and project samples) and plain <id>.wav + <id>.yaml sample sidecars so saving stays separate from committing.
+metadata:
+  internal: false
 ---
 
 # Project & Sample Versioning (Git)

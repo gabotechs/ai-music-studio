@@ -1,6 +1,8 @@
 ---
 name: strudel-api
 description: Comprehensive reference for the Strudel live-coding API, mini-notation, synthesis, sampling, effects, modulation, pattern transforms, tonal functions, arrangement, and safe live-editing verification. Use whenever writing, editing, iterating on, or debugging `.strudel` tracks.
+metadata:
+  internal: false
 ---
 
 # Strudel API Reference

@@ -1,6 +1,8 @@
 ---
 name: musicgpt
 description: Use the local `musicgpt` CLI within AI Music Studio workflows to generate `.wav` samples, one-shots, loops, vocals, or remixes for Strudel tracks. Defers general CLI installation, flags, models, and daemon usage to the upstream MusicGPT skill.
+metadata:
+  internal: false
 ---
 
 # MusicGPT (AI Music Studio Workflow)

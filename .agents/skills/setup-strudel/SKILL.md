@@ -1,6 +1,8 @@
 ---
 name: setup-strudel
 description: Check required system tools, start or connect to the AI Music Studio server (standard or repo dev mode), verify live Strudel playback status, and diagnose connection or silence issues. Use at the start of a studio session, when launching or inspecting the server process, or when tools/playback are broken.
+metadata:
+  internal: false
 ---
 
 # Studio Server & Environment Setup

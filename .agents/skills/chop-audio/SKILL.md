@@ -1,6 +1,8 @@
 ---
 name: chop-audio
 description: Fetch, inspect, isolate, and chop audio files into local Strudel sample banks using yt-dlp, ffprobe, and ffmpeg. Use when sampling a track, slicing loops on a beat grid, or creating one-shots in projects/<name>/samples/.
+metadata:
+  internal: false
 ---
 
 # Chop Audio
