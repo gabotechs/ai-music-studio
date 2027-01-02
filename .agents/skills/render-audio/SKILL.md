@@ -1,6 +1,8 @@
 ---
 name: render-audio
 description: Render a Strudel track, a specific bar range, soloed/muted lanes or orbits, or an inline snippet offline to a local .wav file via headless Chrome + OfflineAudioContext to export audio or verify basic level facts (non-silent, non-clipping) without interrupting live playback.
+metadata:
+  internal: false
 ---
 
 # Render Audio (Headless Offline Export & Sanity Check)

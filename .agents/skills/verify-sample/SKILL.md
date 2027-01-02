@@ -1,6 +1,8 @@
 ---
 name: verify-sample
 description: Run deterministic sanity checks (silence, clipping, duration, pitch calibration) on new or edited .wav samples, save them to the project working tree, and prompt the human to audition them in the Studio UI before committing.
+metadata:
+  internal: false
 ---
 
 # Verify Sample (Human-in-the-Loop)

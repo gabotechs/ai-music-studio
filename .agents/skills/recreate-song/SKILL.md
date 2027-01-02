@@ -1,6 +1,8 @@
 ---
 name: recreate-song
 description: Guidelines and workflow for recreating existing songs accurately in Strudel. Use whenever asked to cover, transcribe, arrange, or recreate a real song. Enforces looking up verified partitures, MIDI, MusicXML, ABC notation, tabs, or chord/melody charts online instead of inventing notes from memory.
+metadata:
+  internal: false
 ---
 
 # Recreate Song

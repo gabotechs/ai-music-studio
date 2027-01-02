@@ -1,6 +1,8 @@
 ---
 name: fetch-audio
 description: Search and download audio samples, one-shots, stems, or reference tracks from public sample repositories (GitHub CC0 libraries, Strudel dough-samples manifests, Internet Archive, optional Freesound API) and online sources (YouTube, SoundCloud, Bandcamp, direct URLs) as WAV using curl, yt-dlp, and ffmpeg. Use when acquiring instrument one-shots, drum hits, reference tracks, acapellas, stems, or sample packs.
+metadata:
+  internal: false
 ---
 
 # Fetch Audio

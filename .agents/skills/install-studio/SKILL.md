@@ -1,6 +1,8 @@
 ---
 name: install-studio
 description: Install and bootstrap AI Music Studio on the user's machine. Use when the user asks to install, set up, or get started with AI Music Studio, or when the `ai-music-studio` CLI is not yet installed.
+metadata:
+  internal: false
 ---
 
 # Install AI Music Studio

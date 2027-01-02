@@ -139,6 +139,10 @@ workflows:
   (silence, clipping, duration, pitch calibration) on `.wav` samples, save to
   the working tree, and prompt the human to audition them in the Studio UI
   before committing.
+- **`.agents/skills/release/SKILL.md`** — Cut and publish a new release of
+  `ai-music-studio` to npm and GitHub Releases (pre-flight checks, Git LFS
+  sample verification, version bump, `npm pack` audit, interactive npm publish,
+  and git tag / GitHub Release).
 
 ## Conventions
 

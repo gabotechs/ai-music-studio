@@ -1,6 +1,8 @@
 ---
 name: record-audio
 description: Prompt the user to record external sounds via the AI Music Studio browser microphone recorder, inspect the resulting .wav + .yaml sample sidecars, and prepare them for use in a Strudel track. Use when capturing vocals, percussion, foley, or live instruments from the user's microphone.
+metadata:
+  internal: false
 ---
 
 # Record Audio
