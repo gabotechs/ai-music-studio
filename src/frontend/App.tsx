@@ -19,6 +19,7 @@ import {
   ProjectGitPanel,
   ProjectSidebar,
   SampleEditor,
+  ServerDisconnectedOverlay,
   StudioHeader,
   TimelineVisualizer,
   TrackEditor,
@@ -178,6 +179,8 @@ function StudioWorkspace() {
           <ProjectGitPanel onClose={() => setGitPanelOpen(false)} />
         )}
       </div>
+
+      <ServerDisconnectedOverlay />
     </div>
   );
 }

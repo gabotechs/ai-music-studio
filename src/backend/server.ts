@@ -319,8 +319,14 @@ export function createStudioServer({
           clearTimeout(disconnectTimer);
           disconnectTimer = null;
         }
-        if (client) {
-          void client.close();
+        if (client && client !== stream) {
+          const previous = client;
+          void previous
+            .writeSSE({ event: 'replaced', data: '{}' })
+            .catch(() => {})
+            .finally(() => {
+              void previous.close();
+            });
         }
         client = stream;
         state.connected = true;
