@@ -1,6 +1,6 @@
 {
   "name": "ai-music-studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "An AI-native, local music production studio powered by Strudel",
   "license": "MIT",
