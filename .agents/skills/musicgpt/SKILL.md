@@ -27,8 +27,16 @@ text, lyrics, or reference audio prompts (and to isolate stems via
 
 ## Studio Sample & Loop Conventions
 
+> **Model restriction — ONLY `stable-audio-3` for samples:** When generating
+> samples, one-shots, drum hits, or playable instrument notes, **ONLY** use
+> `stable-audio-3-medium` (recommended) or `stable-audio-3-small`. Do **not**
+> use `magenta-rt2-*`, `ace-music-v1-flash`, or `ace-step-1.5-turbo` for sample
+> generation — those models are built for streaming or full-song generation and
+> are not valid for short samples (e.g., `ace-step-1.5-turbo` rejects sub-second
+> durations and enforces a 5.12s minimum).
+
 ```sh
-# One-shots, drums, and single instrument notes (recommended default: stable-audio-3-medium + --secs 1)
+# One-shots, drums, and single instrument notes (recommended: stable-audio-3-medium + --secs 1)
 musicgpt "single punchy tight DnB kick drum one-shot hit, dry studio sample, silence after, no other instruments" \
   --model stable-audio-3-medium --secs 1 --seed 101 -o /tmp/kick.wav
 
@@ -37,12 +45,13 @@ musicgpt "solo acoustic jungle breakbeat loop, crisp snare and hi-hats, no bass,
   --model stable-audio-3-medium --secs 10 --seed 174 -o /tmp/break.wav
 ```
 
-- **Prefer `stable-audio-3-medium` with `--secs 1` for samples**: For single
-  drum hits, percussion, stabs, and playable instrument notes, `1` second is
-  more than enough and produces cleaner, more scoped results than
-  `stable-audio-3-small` or longer clips. Always pass `--secs 1` explicitly
-  instead of relying on the 10-second CLI default — reserve longer durations for
-  multi-bar loops, breakbeats, or long evolving pads.
+- **Use `stable-audio-3-medium` with `--secs 1` (or sub-second like
+  `--secs 0.8`) for samples**: Between the two valid `stable-audio-3` models,
+  `stable-audio-3-medium` produces cleaner, higher-fidelity results than
+  `stable-audio-3-small` (keep `stable-audio-3-small` as a faster/lighter
+  fallback). Always pass `--secs 1` (or sub-second) explicitly instead of
+  relying on the 10-second CLI default — reserve longer durations for multi-bar
+  loops, breakbeats, or long evolving pads.
 - **Playable pitched instruments (`C2` calibration)**: Prompt vivid,
   instrument-specific articulation and texture near **`C2` or `C3`** (e.g.,
   `"single sharp marcato bowed violin note C3, crisp rosin bow attack, bright woody strings, natural short decay into silence, monophonic single note, no chords"`
@@ -61,5 +70,5 @@ musicgpt "solo acoustic jungle breakbeat loop, crisp snare and hi-hats, no bass,
 - **Slicing tempo-locked loops for Strudel**: `stable-audio-3-medium` tracks
   requested BPM closely, but bar 1 can have a slight pickup — slice an exact
   2-bar window (`(60 / BPM) * 8`) starting on bar 2 for tight `.loopAt(2)`
-  playback. Resample 48 kHz outputs (e.g., `magenta-rt2-*` or `sam-audio-*` from
+  playback. Resample 48 kHz outputs (e.g., `sam-audio-*` from
   `musicgpt extract`) to `44.1 kHz` to match AI Music Studio's sample contract.
