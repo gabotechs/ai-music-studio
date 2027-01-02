@@ -32,7 +32,7 @@ Only block on tools needed for the current task (e.g., pure synthesis tracks do 
 | **`ai-music-studio`**     | Studio CLI (standard mode)                               | `npm install -g ai-music-studio` _(not needed when running from the source repo)_                                                 |
 | **`ffmpeg` & `ffprobe`**  | Sampling, chopping, pitch calibration, format conversion | macOS: `brew install ffmpeg` · Linux: `sudo apt install ffmpeg` · Windows: `winget install Gyan.FFmpeg`                           |
 | **`yt-dlp`**              | Downloading reference audio/stems (`fetch-audio`)        | macOS: `brew install yt-dlp` · Linux: `pip install -U yt-dlp` or `brew install yt-dlp` · Windows: `winget install yt-dlp.yt-dlp`  |
-| **`musicgpt`**            | Local AI audio generation (`musicgpt` skill)             | Assumed pre-installed locally on `PATH` <!-- TODO: add MusicGPT installation instructions -->                                     |
+| **`musicgpt`**            | Local AI audio generation (`musicgpt` skill)             | `cargo install musicgpt` (Rust 1.95+; optional `--features cuda` / `--features vulkan` on Linux/Windows — see [crates.io/crates/musicgpt](https://crates.io/crates/musicgpt) and the [upstream skill](https://github.com/gabotechs/MusicGPT/blob/main/.agents/skills/musicgpt/SKILL.md)) |
 
 ## 2. Detect Standard Mode vs. Repo Dev Mode
 
